@@ -45,6 +45,7 @@ setup({
   # --- PASO 4. Cargar librerias propias ----
   
   # a) Carga de clases de uso general
+  source(paste0(config$dir$lib, "FuncionesAjuste.R"), echo = FALSE)
   source(paste0(config$dir$lib, "FuncionesGenerales.R"), echo = FALSE)
   
   # ----------------------------------------------------------------------------
