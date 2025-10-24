@@ -1,0 +1,47 @@
+# ------------------------------------------------------------------------------
+# Directorios de trabajo
+# ------------------------------------------------------------------------------
+dir:  
+  base: ${base}/scripts/R/ControlCalidadDatosDiarios/
+  run: ${base}/scripts/R/ControlCalidadDatosDiarios/run/
+  actualizacion:
+    run: ${base}/scripts/R/ActualizacionDatos/run/
+  lib: ${base}/lib/R/
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# Acceso a base de datos
+# ------------------------------------------------------------------------------
+db:
+  name: ${db.name}     # Nombre de la base de datos con registros meteorologicos
+  user: ${db.user}     # Nombre del usuario  para ingresar a la base de datos
+  pass: ${db.password} # Password del usuario  para entrar a la base de datos
+  host: ${db.host}     # Nombre del host donde esta la base de datos
+  port: ${db.port}     # Puerto en el que escucha la base de datos
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# Cantidad maxima de procesos paralelos
+# ------------------------------------------------------------------------------
+max.procesos: ${max_procesos}
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# Parametros de prediccion
+# ------------------------------------------------------------------------------
+variables: [ 'tmax', 'tmin', 'tmed', 'td', 'pres_nm', 'hr', 'vmax_f', 'vmed' ]
+ano.referencia.desde: 1971
+ano.referencia.hasta: 2010
+max_distancia_vecinas: 250
+max_diferencia_elevacion: 200
+min_estaciones_prediccion: 5
+min_datos_estadisticas: 100
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# Sistemas de proyecciones
+# ------------------------------------------------------------------------------
+proj4string:
+  latlon: "+proj=longlat +ellps=WGS84 +datum=WGS84 +no_defs"
+  utm: "+proj=utm +zone=20 +south +ellps=WGS84 +datum=WGS84 +units=m +no_defs"
+# ------------------------------------------------------------------------------

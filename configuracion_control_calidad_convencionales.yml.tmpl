@@ -1,0 +1,27 @@
+# ------------------------------------------------------------------------------
+# Directorios de trabajo
+# ------------------------------------------------------------------------------
+dir:  
+  base: ${base}/scripts/R/ControlCalidadDatosDiarios/
+  run: ${base}/scripts/R/ControlCalidadDatosDiarios/run/
+  actualizacion:
+    run: ${base}/scripts/R/ActualizacionDatos/run/
+  lib: ${base}/lib/R/
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# Acceso a base de datos
+# ------------------------------------------------------------------------------
+db:
+  name: ${db.name}     # Nombre de la base de datos con registros meteorologicos
+  user: ${db.user}     # Nombre del usuario  para ingresar a la base de datos
+  pass: ${db.password} # Password del usuario  para entrar a la base de datos
+  host: ${db.host}     # Nombre del host donde esta la base de datos
+  port: ${db.port}     # Puerto en el que escucha la base de datos
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# Cantidad maxima de procesos paralelos
+# ------------------------------------------------------------------------------
+max.procesos: ${max_procesos}
+# ------------------------------------------------------------------------------

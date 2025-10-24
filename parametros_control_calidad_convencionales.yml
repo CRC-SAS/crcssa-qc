@@ -1,0 +1,741 @@
+# ------------------------------------------------------------------------------
+# ARCHIVO DE CONFIGURACION PARA CONTROL CALIDAD DATOS ESTACIONES AUTOMATICAS
+# ------------------------------------------------------------------------------
+
+
+
+
+# ------------------------------------------------------------------------------
+# Cantidad de días -desde el día actual y yendo para atrás-, 
+# para los que NO se corren los tests. 
+# ------------------------------------------------------------------------------
+# 
+cantidad.dias.ignorados: 120
+# ------------------------------------------------------------------------------
+
+
+
+
+# ------------------------------------------------------------------------------
+# Paises cuyas estaciones serán consideradas en la búsqueda
+# ------------------------------------------------------------------------------
+# 
+paises.a.considerar: ["AR", "BR", "BO", "CL", "PY", "UY"]
+# ------------------------------------------------------------------------------
+
+
+
+
+# ------------------------------------------------------------------------------------
+# Parametros (limites inferiores y superiores) para tests de calidad de RANGO FIJO
+# ------------------------------------------------------------------------------------
+
+
+
+# ------------------------------------------------------------------------------
+# Test RF01,
+# --- Limites inferior y superior de valores aceptables para cada variable.
+# --- Estos parametros se usan en el test de rango fijo 01.
+# --- Los limites estan incluidos en el rango aceptable.
+# ------------------------------------------------------------------------------
+
+RF01:
+
+  lim.rango:
+  
+    # Limites inferior y superior de temperatura maxima - unidad: grados C
+    tmax:
+      lim.inf:  -39.0
+      lim.sup:  49.0
+      
+    # Limites inferior y superior de temperatura minima - unidad: grados C
+    tmin:
+      lim.inf:  -39.0
+      lim.sup:  49.0
+      
+    # Limites inferior y superior de temperatura media diaria - unidad: grados C
+    tmed:
+      lim.inf:  -39.0
+      lim.sup:  49.0
+      
+    # Limites inferior y superior de temperatura de rocio - unidad: grados C
+    td:
+      lim.inf:  -39.0
+      lim.sup:  49.0
+      
+    # Limites inferior y superior de humedad relativa media diaria - unidad: porcentaje
+    hr:
+      lim.inf:  0
+      lim.sup:  100
+      
+    # Limites inferior y superior de precipitacion acumulada diaria - unidad: mm dia^-1
+    prcp:
+      lim.inf:  0
+      lim.sup:  300
+      
+    # Limites inferior y superior de presion atmosferico en la estacion - unidad: hPa
+    pres_est:
+      lim.inf:  530
+      lim.sup:  1060
+      
+    # Limites inferior y superior de presion atmosferico a nivel del mar - unidad: hPa
+    # Estos limites dependen de la altura de la estacion sobre el nivel del mar.
+    # Manejamos 4 rangos: 
+    #   1-  elevacion <= 800, 
+    #   2-  elevacion > 800 y elevacion <= 2300, 
+    #   3-  elevacion > 2300 y elevacion <= 3700
+    #   4-  elecavion > 3700 
+    pres_nm:
+      rangos.elevacion: [800, 2300, 3700]  # esto permite 4 rangos (-Inf)-800, 801-2300, 2301-3700, 3701-(+Inf) 
+      lim.inf:          [930, 1000, 1600, 3200]  # limites inferiores para cada uno de los 4 rangos definidos
+      lim.sup:          [1060, 1650, 3200, 6300] # limites superiores para cada uno de los 4 rangos definidos
+      
+    # Limites inferior y superior de direccion de viento maximo diario - unidad: decenas de grados
+    vmax_d:
+      lim.inf:  0
+      lim.sup:  36
+      
+    # Limites inferior y superior de velocidad de viento maximo diario - unidad: m segundo^-1
+    vmax_f:
+      lim.inf:  0
+      lim.sup:  62  # equivalente a 120 nudos
+      
+    # Limites inferior y superior de velocidad de viento promedio diario - und: m segundo^-1
+    vmed:
+      lim.inf:  0
+      lim.sup:  26  # equivalente a 50 nudos
+      
+    # Limites inferior y superior de heliofania u horas de sol - unidad: horas decimales
+    helio:
+      lim.inf:  0
+      lim.sup:  18
+      
+    # Limites inferior y superior de nubosidad media diaria - unidad: octas
+    nub:
+      lim.inf:  0
+      lim.sup:  9
+      
+# ------------------------------------------------------------------------------
+
+
+
+
+# ------------------------------------------------------------------------------------
+# Parametros (limites inferiores y superiores) para tests de calidad de RANGO VARIABLE
+# ------------------------------------------------------------------------------------
+
+
+
+# ------------------------------------------------------------------------------
+# Test RV01,
+# --- Basado en ajuste de ciclo estacional y percentiles de residuos
+# ------------------------------------------------------------------------------
+
+RV01:
+
+  # Numero minimo de dias para poder ajustar ciclo
+  min.dias: 730
+
+  # Minimo numero de variables independientes para cada día, para obtener el 
+  # numero minimo de datos para una ventana se mutltipla esto por ancho.ventana
+  min.datos.dia:  10
+
+  # Ancho de ventana (dias) para estimacion de media y desvio estandar. Valores posibles: 3 o 5 dias       
+  ancho.ventana:  5 	
+
+  lim.rango:
+  
+    tmax:
+      lim.inf:  0.001		# TMAX Limite inferior (percentil) 
+      lim.sup:  0.999		# TMAX Limite superior (percentil)
+  
+    tmin:
+      lim.inf:  0.001		# TMIN Limite inferior (percentil) 
+      lim.sup:  0.999		# TMIN Limite superior (percentil)
+  
+    tmed:
+      lim.inf:  0.001		# TMED Limite inferior (percentil) 
+      lim.sup:  0.999		# TMED Limite superior (percentil)
+  
+    td:
+      lim.inf:  0.001		# TD Limite inferior (percentil) 
+      lim.sup:  0.999		# TD Limite superior (percentil)
+  
+    hr:
+      lim.inf:  0.001		# HR Limite inferior (percentil) 
+      lim.sup:  0.999		# HR Limite superior (percentil)
+  
+    helio:
+      lim.inf:  0.001		# Heliofania Limite inferior (percentil) 
+      lim.sup:  0.999		# Heliofania Limite superior (percentil)
+  
+    pres.est:
+      lim.inf:  0.001		# Presion en la estacion  Limite inferior (percentil) 
+      lim.sup:  0.999		# Presion en la estacion  Limite superior (percentil)
+  
+    pres.nm:
+      lim.inf:  0.001		# Presion a nivel del mar Limite inferior (percentil) 
+      lim.sup:  0.999		# Presion a nivel del mar Limite superior (percentil)
+
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# Test RV02, 
+# --- Basado en calculo robusto de media y desv. standard para ventanas de 3 y 5 dias
+# ------------------------------------------------------------------------------
+
+RV02:
+
+  # Minimo numero de variables independientes para cada día, para obtener el 
+  # numero minimo de datos para una ventana se mutltipla esto por ancho.ventana
+  min.datos.dia:  10
+
+  # Ancho de ventana (dias) para estimacion de media y desvio estandar. Valores posibles: 3 o 5 dias       
+  ancho.ventana:  5 	
+  
+  # Numero de desviaciones estandar para identificar "sospechosos" para cada variable
+  n.desviaciones.estandar:
+
+    # TMAX Numero de desviaciones estandar para identificar "sospechosos"
+    tmax:  3		 
+  
+    # TMIN Numero de desviaciones estandar para identificar "sospechosos"	
+    tmin:  3		
+  
+    # TMED Numero de desviaciones estandar para identificar "sospechosos" 
+    tmed:  3
+  
+    # TD Numero de desviaciones estandar para identificar "sospechosos"
+    td:  3
+  
+    # HR Numero de desviaciones estandar para identificar "sospechosos"
+    hr:  3
+
+    # PRES_EST Numero de desviaciones estandard para identificar "sospechosos"
+    pres_est:  3
+    
+    # PRES_NM Numero de desviaciones estandard para identificar "sospechosos"
+    pres_nm:  3
+    
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# Test RV03, 
+# --- Basado en calculo de mediana y pseudo desv. standard para ventanas de 3 y 5 dias
+# ------------------------------------------------------------------------------
+
+RV03:
+
+  # Minimo numero de variables independientes para cada día, para obtener el 
+  # numero minimo de datos para una ventana se mutltipla esto por ancho.ventana
+  min.datos.dia:  10
+
+  # Ancho de ventana (dias) para estimacion de media y desvio estandar. Valores posibles: 3 o 5 dias       
+  ancho.ventana:  5 	
+  
+  # Numero de desviaciones estandar para identificar "sospechosos" para cada variable
+  n.desviaciones.estandar:
+
+    # TMAX Numero de desviaciones estandar para identificar "sospechosos"
+    tmax:  3.0		 
+  
+    # TMIN Numero de desviaciones estandar para identificar "sospechosos"	
+    tmin:  3.0		
+  
+    # TMED Numero de desviaciones estandar para identificar "sospechosos" 
+    tmed:  3.0
+  
+    # TD Numero de desviaciones estandar para identificar "sospechosos"
+    td:  3.0
+  
+    # HR Numero de desviaciones estandar para identificar "sospechosos"
+    hr:  3.0
+
+    # PRES_EST Numero de desviaciones estandard para identificar "sospechosos"
+    pres_est:  3.0
+    
+    # PRES_NM Numero de desviaciones estandard para identificar "sospechosos"
+    pres_nm:  3.0
+    
+# ------------------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------------
+# Test RV04, solo para heliofania.
+# --- En este test no se ajusta un ciclo estacional, sino que se usa
+# --- el largo maximo del dia (calculado con la latitud de la estacion y dia del ano)
+# --- como limite superior para valores de heliofania.
+
+# Este test no tiene parametros especificados
+
+# -----------------------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------------
+# Test RV05, solo para precipitacion.
+# --- Basado en estimacion de percentil 75 y rango intercuartil de totales de 
+# --- preciptacion por mes (usando solamente valores para dias lluviosos).
+# -----------------------------------------------------------------------------------
+
+RV05:					
+
+  # Minimo numero de valores requeridos para poder calcular estadísticas 
+  # para cada mes del anho (se observa el mismo mes por varios anhos)
+  min.datos.mes:  100
+
+  # Umbral de precipitacion diaria que define un "dia lluvioso".
+  umbral.dia.lluvioso  :  0.1  # Si llueve MAS de 0.1 mm en un dia, es un "dia lluvioso"
+
+  # Factor que multiplica al rango intercuartil, y que sumado al percentil 75
+  # define umbral de lluvias sospechosas
+  factor.test  :  4
+
+# -----------------------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------------
+# Test RV06, solo para precipitacion. 
+# --- Basado en ajuste de gamma y estimacion de percentiles extremos
+# -----------------------------------------------------------------------------------
+
+RV06:				
+
+  # Minimo numero de variables independientes con valor != 0 que son 
+  # necesarias por cada mes analizado para poder ajustar una gamma, 
+  # considerar que aqui se observa el mismo mes por varios anhos
+  min.datos.mes  :  30
+
+  # Umbral de precipitacion diaria que define un "dia lluvioso".
+  umbral.dia.lluvioso  :  0.1  # Si llueve MAS de 0.1 mm en un dia, es un "dia lluvioso"
+  
+  # Porporción minima de valores mayores a cero (en un mes!!)
+  min.prop.valores.positivos  : 0.1
+
+  # Percentil que define umbral de lluvias diarias sospechosas
+  percentil.precipitacion  :  0.99   # OBS: no se pueden usar varios percentiles!!
+  
+# -----------------------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------------
+# Test RV07, solo para amplitud termica.
+# --- Basado en ajuste de gamma y estimacion de percentiles extremos
+# -----------------------------------------------------------------------------------
+
+RV07:
+  
+  # Minimo numero de variables independientes con valor != 0 que son 
+  # necesarias por cada mes analizado para poder ajustar una gamma, 
+  # considerar que aqui se observa el mismo mes por varios anhos
+  min.datos.mes:  10
+  
+  # Numero de desviaciones estandar para identificar "sospechosos" para cada variable
+  n.desviaciones.estandar:
+
+    # TMAX-TMIN Numero de desviaciones estandar para identificar "sospechosos"
+    amplitud.termica.diaria:  3	# Amplitud Termica Diaria (tmax - tmin)
+
+# -----------------------------------------------------------------------------------
+
+
+
+
+# -----------------------------------------------------------------------------------
+# Parametros para tests de calidad de CONTINUIDAD TEMPORAL
+# -----------------------------------------------------------------------------------
+
+
+
+# -----------------------------------------------------------------------------------
+# Test CT01, 
+# --- Detecta valores repetidos mas de N veces consecutivas
+# -----------------------------------------------------------------------------------
+
+CT01:
+
+  # Maximo numero aceptado de valores repetidos consecutivos
+  max.repetidos:
+    tmax:  3
+    tmin:  3
+    tmed:  3
+    td:  3
+    pres_est: 3
+    pres_nm:  3
+    prcp: 3
+    hr:  3
+    helio:  3
+    nub:  3
+    vmax_d:  3
+    vmax_f:  3
+    vmed: 3
+
+  # Umbral de precipitacion diaria que define un "dia lluvioso".
+  umbral.dia.lluvioso  :  0.1  # Si llueve MAS de 0.1 mm en un dia, es un "dia lluvioso"
+
+# -----------------------------------------------------------------------------------
+
+
+# -----------------------------------------------------------------------------------
+# Test CT02 para PRECIPITACION, 
+# --- Detecta secuencias muy largas de dias secos
+# -----------------------------------------------------------------------------------
+
+CT02:
+
+  # Umbral de precipitacion diaria que define un "dia lluvioso".
+  umbral.dia.lluvioso  :  0.1  # Si llueve MAS de 0.1 mm en un dia, es un "dia lluvioso"
+
+  # Percentil de largo de secuencias de dias secos que define largos sospechosos
+  percentil.sec.larga  :  0.999
+
+# -----------------------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------------
+# Test CT03, 
+# --- Detecta SALTOS excesivos entre días consecutivos 
+# -----------------------------------------------------------------------------------
+
+CT03:					
+
+  # Percentil usado como limite para saltos sospechosos (para todas las variables)
+  percentil.max.salto:  
+    tmax:  0.995
+    tmin:  0.995
+    tmed:  0.995
+    td:  0.995
+    hr:  0.995
+    pres_est: 0.995
+    pres_nm:  0.995
+
+# -----------------------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------------
+# Test CT04, 
+# --- Detecta PICOS (diferencias entre dias previos y posteriores) muy pronunciados 
+# -----------------------------------------------------------------------------------
+
+CT04:					
+
+  # Percentil usado como limite para saltos sospechosos
+  percentil.max.pico  :  
+    tmax:  0.95
+    tmin:  0.95
+    tmed:  0.95
+    td:  0.95
+    hr:  0.95
+    pres_est: 0.95
+    pres_nm:  0.95
+
+# -----------------------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------------
+# Test CT05, 
+# --- Detecta PICOS (diferencias entre dias previos y posteriores) muy pronunciados 
+# -----------------------------------------------------------------------------------
+
+CT05:				
+    
+  ancho.ventana: 7   # Ancho de ventana movil (en numero de registros)
+
+  # Percentil usado como limite para saltos sospechosos
+  parametros  :  
+  
+    tmax:  
+      factor.mad: 5        # Factor que multiplica el MAD para una ventana
+      umbral.minimo: 4     # Diferencia a usar si mad * factor.mad es muy bajo
+      
+    tmin:  
+      factor.mad: 5        # Factor que multiplica el MAD para una ventana
+      umbral.minimo: 4     # Diferencia a usar si mad * factor.mad es muy bajo
+      
+    tmed:  
+      factor.mad: 5        # Factor que multiplica el MAD para una ventana
+      umbral.minimo: 4     # Diferencia a usar si mad * factor.mad es muy bajo
+      
+    td:  
+      factor.mad: 5        # Factor que multiplica el MAD para una ventana
+      umbral.minimo: 4     # Diferencia a usar si mad * factor.mad es muy bajo
+      
+    hr:  
+      factor.mad: 5        # Factor que multiplica el MAD para una ventana
+      umbral.minimo: 4     # Diferencia a usar si mad * factor.mad es muy bajo
+      
+    pres_est: 
+      factor.mad: 5        # Factor que multiplica el MAD para una ventana
+      umbral.minimo: 4     # Diferencia a usar si mad * factor.mad es muy bajo
+      
+    pres_nm:  
+      factor.mad: 5        # Factor que multiplica el MAD para una ventana
+      umbral.minimo: 4     # Diferencia a usar si mad * factor.mad es muy bajo
+
+# -----------------------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------------
+# Test CT06, 
+# --- Detecta anomalias (Twitter)
+# -----------------------------------------------------------------------------------
+
+CT06:
+
+  meses.a.agregar: 1200 # Meses hacia atras agregados 
+  
+  min.n.datos: 730 # Numero minimo de dias con datos para correr el test
+      
+  metodos.calculo:
+    generales:
+      anomalias: "gesd"
+    particulares:
+      tmax:
+        anomalias: "gesd"
+  
+  parametros:
+    tmax:  
+      alpha: 0.1 # Nivel de significancia estadistica para aceptar/rechazar anomalias
+      max_anoms: 0.1 # The maximum percent of anomalies permitted to be identified
+      
+    tmin:  
+      alpha: 0.1 # Nivel de significancia estadistica para aceptar/rechazar anomalias
+      max_anoms: 0.1 # The maximum percent of anomalies permitted to be identified
+      
+    tmed:  
+      alpha: 0.1 # Nivel de significancia estadistica para aceptar/rechazar anomalias
+      max_anoms: 0.1 # The maximum percent of anomalies permitted to be identified
+      
+    td:  
+      alpha: 0.1 # Nivel de significancia estadistica para aceptar/rechazar anomalias
+      max_anoms: 0.1 # The maximum percent of anomalies permitted to be identified
+
+# -----------------------------------------------------------------------------------
+
+
+
+
+# -----------------------------------------------------------------------------------
+# Parametros para tests de calidad de CONSISTENCIA ENTRE VARIABLES
+# -----------------------------------------------------------------------------------
+
+
+
+# -----------------------------------------------------------------------------------
+# Test CEV02,
+# --- De consistencia entre valores de tmed y promedio de tmax y tmin
+# -----------------------------------------------------------------------------------
+
+CEV02:
+
+  # Percentil de tolerancia de las diferencias entre Tmed y (Tmax + Tmin)/2
+  perc.tol.tmed2  :  0.99
+
+# -----------------------------------------------------------------------------------
+
+
+
+# -----------------------------------------------------------------------------------
+# Test CEV09,
+# --- De consistencia entre nubosidad y precipitación
+# -----------------------------------------------------------------------------------
+
+CEV09:
+
+  # Umbral de precipitacion diaria que define un "dia lluvioso".
+  umbral.dia.lluvioso  :  0.1  # Si llueve MAS de 0.1 mm en un dia, es un "dia lluvioso"
+
+# -----------------------------------------------------------------------------------
+
+
+
+
+# -----------------------------------------------------------------------------------
+# Parametros para tests de calidad de CONSISTENCIA ESPACIAL
+# -----------------------------------------------------------------------------------
+
+
+
+# -----------------------------------------------------------------------------------
+# Parametros relacionados con la seleccion de estaciones meteorologicas vecinas
+# -----------------------------------------------------------------------------------
+
+vecinos  :
+
+  # Maxima distancia geografica (en km) entre estaciones para ser consideradas vecinas  
+  max_distancia  :  300	
+
+  # Maxima diferencia de elevacion (absoluta, en metros) aceptada entre estaciones vecinas
+  max_diferencia_elevacion  : 100
+  
+# -----------------------------------------------------------------------------------
+
+
+
+# -----------------------------------------------------------------------------------
+# Test CES01,
+# --- De regresion espacial entre estaciones vecinas (Hubbard)
+# -----------------------------------------------------------------------------------
+
+CES01:				
+
+  # Numero de estaciones vecinas a retener (en orden descendiente de correlacion)
+  n.vecinos.a.usar  : 10
+  
+  # Variables a ser consideradas en el test
+  variables: [tmax, tmin, tmed, td]
+  
+  # Parametros para realizar la regresión espacial
+  params.reg.espacial:
+
+    # Ancho de la ventana temporal (en dias) usada para regresiones con estaciones vecinas
+    ancho.ventana  :  91
+  
+    # Numero minimo de datos (dias) para cada estacion vecina dentro de una ventana temporal
+    min.n.datos  :  30
+  
+    # Numero minimo de estaciones vecinas en cada ventana para realizar test de consistencia espacial  
+    min.n.vecinos  :  2
+  
+    # Correlacion (Pearson r) minima necesaria para usar una estacion vecina
+    min.corr  :  0.80
+  
+    # Factor utilizado para construir intervalos de confianza
+    factor.regr.esp  :  2.0
+
+# -----------------------------------------------------------------------------------
+
+
+
+# -----------------------------------------------------------------------------------
+# Test CES02,
+# --- De regresion espacial entre estaciones vecinas (Durre et al. 2010), 
+# --- basado en el índice de concordancia
+# -----------------------------------------------------------------------------------
+
+CES02:				
+
+  # Numero de estaciones vecinas a retener (en orden descendiente de correlacion)
+  n.vecinos.a.usar  : 10
+  
+  # Variables a ser consideradas en el test
+  variables: [tmax, tmin, tmed, td]
+  
+  # Parametros para realizar la regresión espacial
+  params.reg.espacial:
+
+    # Minimo numero de estaciones vecinas en ventana temporal
+    min.n.vecinos  :  3
+
+    # Máximo numero de estaciones vecinas en ventana temporal (si hay más, se reordenan por el índice d de Legates)
+    max.n.vecinos  :  7
+  
+    # Numero minimo requerido de pares de valores para estacion central y vecina
+    # dentro de ventana temporal    
+    min.n.pares  :  30		# Numero minimo 
+    
+    # Correlacion (Pearson r) minima necesaria para usar una estacion vecina
+    min.corr  :  0.80
+  
+    # Percentil limite para residuos en unidades geofisicas
+    perc.lim.resid  :  0.975
+  
+    # Percentil limite para residuos estandarizados
+    perc.lim.std.resid  : 0.975	
+
+# -----------------------------------------------------------------------------------
+
+
+
+# -----------------------------------------------------------------------------------
+# Test CES03,
+# --- De corroboracion espacial entre estaciones vecinas, para TEMPERATURA 
+# --- (Durre et al. 2010)
+# -----------------------------------------------------------------------------------
+
+CES03:
+
+  # Numero de estaciones vecinas a retener (en orden descendiente de correlacion)
+  n.vecinos.a.usar  :  5			
+  
+  # Variables a ser consideradas en el test
+  variables: [tmax, tmin, tmed, td]
+  
+  # Parametros para realizar los análisis del test
+  params.test:	
+
+    # Ancho de ventana temporal usada para calculo de la media para cada dia del anio
+    vent.calc.estadisticas :  21
+  
+    # Ancho de la ventana temporal (en dias) usada para corroboracion espacial
+    ancho.ventana.corr  :  3
+  
+    # Numero requerido de anomalias para vecinos para que se realice el test de corroboracion
+    # Esto indica también la cantidad mínima de datos en los vecinos de la estación analizada
+    min.anoms  :  9
+  
+    # Maxima diferencia tolerada (en grados C) entre anomalia central y TODAS las anomalias vecinas
+    delta  :  2.0
+
+# -----------------------------------------------------------------------------------
+
+
+
+# -----------------------------------------------------------------------------------
+# Test CES04,
+# --- De consistencia espacial para prcp (precipitacion total diaria) 
+# -----------------------------------------------------------------------------------
+
+CES04:
+
+  # Numero de estaciones vecinas a retener (en orden descendiente de correlacion)
+  n.vecinos.a.usar  :  5		
+  
+  # Umbral de precipitacion diaria que define un "dia lluvioso".
+  umbral.dia.lluvioso  :  0.1  # Si llueve MAS de 0.1 mm en un dia, es un "dia lluvioso"
+  
+  # Parametros para realizar los análisis del test
+  params.test:	
+
+    # Ancho de ventana temporal usada para calculo del ranking para cada dia del anio
+    ancho.ventana.ranking :  29 
+    
+    # Ancho de la ventana temporal (en dias) usada para calcular el matd
+    ancho.ventana.matd  :  3  # 3 es el valor recomendado en Durre et al. (2010).
+  
+    # Numero requerido de datos para vecinos al calcular el matd
+    min.datos.vecinos  :  9
+
+# -----------------------------------------------------------------------------------
+
+
+
+# -----------------------------------------------------------------------------------
+# Test CES05,
+# --- De comparación con la interpolación a partir de datos en las estaciones vecinas 
+# -----------------------------------------------------------------------------------
+
+CES05:
+  
+  # Factor que multiplica el MAD 
+  factor.mad: 3   
+  
+  # Variables a ser consideradas en el test
+  variables: [ 'tmax', 'tmin', 'tmed', 'td', 'pres_nm', 'hr', 'vmax_f', 'vmed' ]
+  
+  # Cantidad mínima de estaciones vecinas necesarias para realizar la interpolación
+  min.estaciones.prediccion: 5
+  
+  # Este test tiene parametros específicos para la búsqueda de vecinos
+  params.vecinos  :
+
+    # Maxima distancia geografica (en km) entre estaciones para ser consideradas vecinas  
+    max.distancia  :  250	
+  
+    # Maxima diferencia de elevacion (absoluta, en metros) aceptada entre estaciones vecinas
+    max.dif.elevacion  : 200
+    
+  # Sistemas de referencia de coordenadas a ser utilizadas en el test
+  sist.ref.coordenadas :
+  
+    # CRSs expresados como strings
+    proj4string:
+    
+      latlon: "+proj=longlat +ellps=WGS84 +datum=WGS84 +no_defs"
+      
+      utm: "+proj=utm +zone=20 +south +ellps=WGS84 +datum=WGS84 +units=m +no_defs"
+
+# -----------------------------------------------------------------------------------
+
+
