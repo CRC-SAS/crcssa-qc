@@ -383,7 +383,7 @@ exec \"\$@\" \n\
 RUN printf "#!/bin/bash \n\
 readonly TRGT='ControlCalidadDatosDiarios' \n\
 if [ \$(find ${QCD_HOME}/run -type f -name '*.pid' 2>/dev/null | wc -l) != 0 ] || \n\
-   [ \$(echo 'KEYS *' | redis-cli -h \${REDIS_HOST} 2>/dev/null | grep ${TRGT} | wc -l) != 0 ] && \n\
+   [ \$(echo 'KEYS *' | redis-cli -h \${REDIS_HOST} 2>/dev/null | grep \${TRGT} | wc -l) != 0 ] && \n\
    [ \$(ps -ef | grep -E 'Rscript|R' | grep -v 'grep' | wc -l) == 0 ] \n\
 then \n\
   exit 1 \n\
