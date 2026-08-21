@@ -17,6 +17,19 @@ cantidad.dias.ignorados: 120
 
 
 # ------------------------------------------------------------------------------
+# Cantidad maxima de dias para una iteracion de control de calidad
+# ------------------------------------------------------------------------------
+#
+# Para prevenir el uso excesivo de recursos (cuando hay muchos datos para controlar)
+# se define una largo maximo de ventana de N dias a controlar
+#
+max.dias.ventana.control: 180
+# ------------------------------------------------------------------------------
+
+
+
+
+# ------------------------------------------------------------------------------
 # Paises cuyas estaciones serán consideradas en la búsqueda
 # ------------------------------------------------------------------------------
 # 

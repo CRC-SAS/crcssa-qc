@@ -7,18 +7,18 @@ require(DBI)
 EstacionFacade <- R6Class("EstacionFacade",
 	inherit = Facade,
 	public = list(
-		initialize = function(con) {
-		  private$con <- con
+		initialize = function(conn) {
+		  private$conn <- conn
 		},
 
 		buscar = function(omm_id = NULL, institucion_id = NULL, institucion_siglas = NULL, pais_id = NULL,
 		                  tipo = NULL, solo.activas = FALSE) {
-		  instituciones <- dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'institucion')) %>%
+		  instituciones <- dplyr::tbl(src = private$conn, dbplyr::in_schema('public', 'institucion')) %>%
 		    dplyr::rename(institucion_id = id) %>%
 		    dplyr::select(institucion_id, pais_id, siglas) %>%
 		    dplyr::collect() 
 		  filtros       <- list(omm_id = as.integer(omm_id), institucion_id = as.integer(institucion_id), tipo = tipo)
-		  estaciones    <- private$filtrar(dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'estacion')), filtros) %>%
+		  estaciones    <- private$filtrar(dplyr::tbl(src = private$conn, dbplyr::in_schema('public', 'estacion')), filtros) %>%
 		    dplyr::collect() %>%
 		    dplyr::inner_join(instituciones, by = c("institucion_id"))
 		  if (solo.activas) {
@@ -38,7 +38,7 @@ EstacionFacade <- R6Class("EstacionFacade",
 		buscarVecinasPrecalculadas = function(omm_id, max.distancia = NULL, max.dif.elevacion = NULL, max.vecinas = NULL) {
 		  # a. Buscar estaciones vecinas
 		  filtros <- list(omm_id = as.integer(omm_id))
-		  vecinas <- private$filtrar(dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'estacion_vecino')), filtros) %>%
+		  vecinas <- private$filtrar(dplyr::tbl(src = private$conn, dbplyr::in_schema('public', 'estacion_vecino')), filtros) %>%
 		    dplyr::select(omm_vecino_id, distancia, diferencia_elevacion) %>%
 		    dplyr::rename(omm_id = omm_vecino_id) %>%
 		    dplyr::collect()
@@ -74,7 +74,7 @@ EstacionFacade <- R6Class("EstacionFacade",
 		              where e1.omm_id != e2.omm_id
 		              order by distancia, diferencia_elevacion"
 		  filtros <- list(omm_id = omm_id)
-		  vecinas <- DBI::dbGetQuery(private$con, query) %>%       # no hay riesgo de sql injection, porque query no recibe paramteros!!
+		  vecinas <- DBI::dbGetQuery(private$conn, query) %>%      # no hay riesgo de sql injection, porque query no recibe paramteros!!
 		    dplyr::filter(omm_original_id == filtros$omm_id) %>%   # si los recibiera, se debería utilizar dbSendQuery en su lugar!!
 		    dplyr::select(omm_id, distancia, diferencia_elevacion) # ver: https://db.rstudio.com/best-practices/run-queries-safely/#sql-injection-attack
 		  
@@ -105,17 +105,23 @@ EstacionFacade <- R6Class("EstacionFacade",
 		},
 
 		insertar = function(datos.estacion) {
-		  # a. Iniciar transaccion
-		  DBI::dbBegin(private$con)
-		  
+		  # Obtener conexión a la DB
+		  dbConn <- self$getConnection()
+		  # Iniciar transaccion
+		  DBI::dbBegin(dbConn)
 		  tryCatch({
-		    # b. Insertar datos de estaciones y tipos
-		    DBI::dbWriteTable(private$con, "estacion", datos.estacion, append = TRUE, row.names = FALSE)
-		    # c. Finalizar transaccion
-		    DBI::dbCommit(private$con)
+		    # Insertar datos de estaciones y tipos
+		    DBI::dbWriteTable(dbConn, "estacion", datos.estacion, append = TRUE, row.names = FALSE)
+		    # Finalizar transaccion
+		    DBI::dbCommit(dbConn)
+		    # Liberar conexión
+		    self$releaseConnection(dbConn)
 		  }, error = function(e) {
-		    # Error en la transaccion. Hacer rollback y luego mostrar el error.
-		    DBI::dbRollback(conn = private$con)
+		    # Error en la transaccion. Hacer rollback.
+		    DBI::dbRollback(conn = dbConn)
+		    # Liberar conexión
+		    self$releaseConnection(dbConn)
+		    # Mostrar el error.
 		    stop(e)
 		  })
 		}

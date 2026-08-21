@@ -9,14 +9,14 @@ require(DBI)
 EstadisticoFacade <- R6Class("EstadisticoFacade",
 	inherit = Facade,
 	public = list(
-	  Estadisticos = list(
-	    'Suma', 'Media', 'Mediana', 'DesviacionEstandar', 'MAD', 'NFaltantes', 'NDisponibles', 'Ocurrencia'
-	  ),
-	  
-		initialize = function(con) {
-			private$con <- con
+		Estadisticos = list(
+		  'Suma', 'Media', 'Mediana', 'DesviacionEstandar', 'MAD', 'NFaltantes', 'NDisponibles', 'Ocurrencia'
+		),
+
+		initialize = function(conn) {
+		  private$conn <- conn
 		},
-  
+
 		buscar = function(omm_id = NULL, variable_id = NULL, estadistico = NULL, 
 		                  ancho_ventana_pentadas = NULL, fecha.desde = NULL, fecha.hasta = NULL, 
 		                  rango_fecha_inicio = NULL, rango_fecha_fin = NULL,
@@ -24,7 +24,7 @@ EstadisticoFacade <- R6Class("EstadisticoFacade",
 		  filtros      <- list(omm_id = omm_id, variable_id = variable_id, estadistico = estadistico, 
 		                       ancho_ventana_pentadas = ancho_ventana_pentadas, fecha_desde = fecha.desde, 
 		                       fecha_hasta = fecha.hasta, metodo_imputacion_id = metodo.imputacion.id)
-		  estadisticos <- private$filtrar(dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'estadistico')) , filtros)
+		  estadisticos <- private$filtrar(dplyr::tbl(src = private$conn, dbplyr::in_schema('public', 'estadistico')) , filtros)
 		  
 		  # Ordenar por red_id, estacion_id, variable_id, estadistico y fecha_desde
 		  # Recolectar datos.
@@ -115,7 +115,7 @@ EstadisticoFacade <- R6Class("EstadisticoFacade",
 		
 		buscarEstadisticasDiferenciasPrediccionEspacial = function(omm_id = NULL, variable_id = NULL, estadistico = NULL, mes = NULL) {
 		  filtros      <- list(omm_id = omm_id, variable_id = variable_id, estadistico = estadistico, mes = mes)
-		  estadisticos <- private$filtrar(dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'estadistico_diferencias_predicciones_espaciales')) , filtros)
+		  estadisticos <- private$filtrar(dplyr::tbl(src = private$conn, dbplyr::in_schema('public', 'estadistico_diferencias_predicciones_espaciales')) , filtros)
 		  
 		  # Recolectar datos y ordenarlos.
 		  estadisticos %<>% 
@@ -180,19 +180,59 @@ EstadisticoFacade <- R6Class("EstadisticoFacade",
 		  return (normales)
 		},
 		
-		primeraFechaDesde = function(omm_id = NULL) {
-		  filtros      <- list(omm_id = omm_id)
-		  estadisticos <- private$filtrar(dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'estadistico')), filtros) %>%
-		    dplyr::summarise(ultima.fecha.desde = min(fecha_desde, na.rm = TRUE)) %>%
+		primeraFechaDesde = function(omm_id = NULL,
+		                             variable_id = NULL,
+		                             estadistico = NULL,
+		                             ancho_ventana_pentadas = NULL) {
+		  filtros   <- list(omm_id = omm_id)
+		  # Agregar filtros según necesidad
+		  if (! is.null(variable_id))
+		    filtros <- c(filtros,
+		                 list(variable_id = variable_id))
+		  if (! is.null(estadistico))
+		    filtros <- c(filtros,
+		                 list(estadistico = estadistico))
+		  if (! is.null(ancho_ventana_pentadas))
+		    filtros <- c(filtros,
+		                 list(ancho_ventana_pentadas = ancho_ventana_pentadas))
+		  # Buscar primera fecha desde
+		  estadisticos <- 
+		    private$filtrar(
+		      registros = dplyr::tbl(
+		        src = private$conn, dbplyr::in_schema('public', 'estadistico')), 
+		      filtros = filtros) %>%
+		    dplyr::summarise(
+		      ultima.fecha.desde = min(fecha_desde, na.rm = TRUE)) %>%
 		    dplyr::collect()
+		  # Retornar resultado
 		  return (estadisticos$ultima.fecha.desde)
 		},
 		
-		ultimaFechaDesde = function(omm_id = NULL) {
-		  filtros      <- list(omm_id = omm_id)
-		  estadisticos <- private$filtrar(dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'estadistico')), filtros) %>%
-		      dplyr::summarise(ultima.fecha.desde = max(fecha_desde, na.rm = TRUE)) %>%
-		      dplyr::collect()
+		ultimaFechaDesde = function(omm_id = NULL,
+		                            variable_id = NULL,
+		                            estadistico = NULL,
+		                            ancho_ventana_pentadas = NULL) {
+		  filtros   <- list(omm_id = omm_id)
+		  # Agregar filtros según necesidad
+		  if (! is.null(variable_id))
+		    filtros <- c(filtros,
+		                 list(variable_id = variable_id))
+		  if (! is.null(estadistico))
+		    filtros <- c(filtros,
+		                 list(estadistico = estadistico))
+		  if (! is.null(ancho_ventana_pentadas))
+		    filtros <- c(filtros,
+		                 list(ancho_ventana_pentadas = ancho_ventana_pentadas))
+		  # Buscar ultima fecha desde
+		  estadisticos <-
+		    private$filtrar(
+  		    registros = dplyr::tbl(
+  		      src = private$conn, dbplyr::in_schema('public', 'estadistico')), 
+  		    filtros = filtros) %>%
+		    dplyr::summarise(
+		      ultima.fecha.desde = max(fecha_desde, na.rm = TRUE)) %>%
+		    dplyr::collect()
+		  # Retornar resultado
 		  return (estadisticos$ultima.fecha.desde)
 		},
 		
@@ -202,33 +242,45 @@ EstadisticoFacade <- R6Class("EstadisticoFacade",
 		  # "`params` must not be named.". Ver: https://rdrr.io/cran/RPostgres/src/R/dbBind_PqResult.R
 		  datos <- as.data.frame(datos)
 		  
-		  # a. Iniciar transaccion
-		  DBI::dbBegin(private$con)
+		  # Obtener conexión a la DB
+		  dbConn <- self$getConnection()
+		  
+		  # Iniciar transaccion
+		  DBI::dbBegin(dbConn)
 		  
 		  tryCatch({
-		    # b. Insertar datos
-   		  query <- paste0("INSERT INTO estadistico (omm_id, variable_id, estadistico, fecha_desde, fecha_hasta, metodo_imputacion_id, ancho_ventana_pentadas, valor) ",
-                        "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (omm_id, variable_id, estadistico, fecha_desde, fecha_hasta, metodo_imputacion_id) ",
-                        "DO UPDATE SET ancho_ventana_pentadas = EXCLUDED.ancho_ventana_pentadas, valor = EXCLUDED.valor")
-  		  for (seq_index in seq(from = 1, to = nrow(datos))) {
-  	      fila <- datos[seq_index,]
-  	      res  <- DBI::dbSendStatement(private$con, query)
-  	      DBI::dbBind(res, unname(fila))
-  	      DBI::dbClearResult(res)
-  		  }
-  		  
-  		  # c. Finalizar transaccion
-  		  DBI::dbCommit(private$con)
+		    # Insertar datos
+		    query <- paste0("INSERT INTO estadistico (omm_id, variable_id, estadistico, fecha_desde, fecha_hasta, metodo_imputacion_id, ancho_ventana_pentadas, valor) ",
+		                    "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (omm_id, variable_id, estadistico, fecha_desde, fecha_hasta, metodo_imputacion_id) ",
+		                    "DO UPDATE SET ancho_ventana_pentadas = EXCLUDED.ancho_ventana_pentadas, valor = EXCLUDED.valor")
+		    for (seq_index in seq(from = 1, to = nrow(datos))) {
+		      fila <- datos[seq_index,]
+		      self$executeRawStatement(dbConn, query, unname(fila))
+		    }
+		    
+		    # Finalizar transaccion
+		    DBI::dbCommit(dbConn)
+		    
+		    # Liberar conexión
+		    self$releaseConnection(dbConn)
+		    
 		  }, error = function(e) {
-		    # Error en la transaccion. Hacer rollback y luego mostrar el error.
-		    DBI::dbRollback(conn = private$con)
+		    
+		    # Error en la transaccion. Hacer rollback.
+		    DBI::dbRollback(conn = dbConn)
+		    
+		    # Liberar conexión
+		    self$releaseConnection(dbConn)
+		     
+		    # Mostrar el error.
 		    stop(e)
+		    
 		  })
 		},
 		
 		buscarConfiguracionesNormales = function(normal_configuracion_id = NULL, actualizable = NULL) {
 		  filtros         <- list(normal_configuracion_id = normal_configuracion_id, actualizable = actualizable)
-		  configuraciones <- private$filtrar(dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'normal_configuracion')) , filtros)
+		  configuraciones <- private$filtrar(dplyr::tbl(src = private$conn, dbplyr::in_schema('public', 'normal_configuracion')) , filtros)
 		  return (dplyr::collect(configuraciones))
 		},
 		
@@ -236,7 +288,7 @@ EstadisticoFacade <- R6Class("EstadisticoFacade",
 		                          variable_id = NULL, ancho_ventana_pentadas = NULL) {
 		  filtros <- list(normal_configuracion_id = normal_configuracion_id, omm_id = omm_id, variable_id = variable_id, 
 		                  ancho_ventana_pentadas = ancho_ventana_pentadas, pentada_fin = pentada_fin)
-		  normales <- private$filtrar(dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'normal_valor_pentada')) , filtros)
+		  normales <- private$filtrar(dplyr::tbl(src = private$conn, dbplyr::in_schema('public', 'normal_valor_pentada')) , filtros)
 		  return (dplyr::collect(normales))
 		},
 		
@@ -246,27 +298,81 @@ EstadisticoFacade <- R6Class("EstadisticoFacade",
 		  # "`params` must not be named.". Ver: https://rdrr.io/cran/RPostgres/src/R/dbBind_PqResult.R
 		  datos <- as.data.frame(datos)
 		  
-		  # a. Iniciar transaccion
-		  DBI::dbBegin(private$con)
+		  # Obtener conexión a la DB
+		  dbConn <- self$getConnection()
+		  
+		  # Iniciar transaccion
+		  DBI::dbBegin(dbConn)
 		  
 		  tryCatch({
-		    # b. Insertar datos
+		    # Insertar datos
 		    query <- paste0("INSERT INTO normal_valor_pentada (normal_configuracion_id, omm_id, pentada_fin, ancho_ventana_pentadas, variable_id, estadistico, valor) ",
 		                    "VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (normal_configuracion_id, omm_id, pentada_fin, ancho_ventana_pentadas, variable_id, estadistico) ",
 		                    "DO UPDATE SET valor = EXCLUDED.valor")
 		    for (seq_index in seq(from = 1, to = nrow(datos))) {
 		      fila <- datos[seq_index,]
-		      res  <- DBI::dbSendStatement(private$con, query)
-		      DBI::dbBind(res, unname(fila))
-		      DBI::dbClearResult(res)
+		      self$executeRawStatement(dbConn, query, unname(fila))
 		    }
 		    
-		    # c. Finalizar transaccion
-		    DBI::dbCommit(private$con)
+		    # Finalizar transaccion
+		    DBI::dbCommit(dbConn)
+		    
+		    # Liberar conexión
+		    self$releaseConnection(dbConn)
+		    
 		  }, error = function(e) {
-		    # Error en la transaccion. Hacer rollback y luego mostrar el error.
-		    DBI::dbRollback(conn = private$con)
+		    
+		    # Error en la transaccion. Hacer rollback.
+		    DBI::dbRollback(conn = dbConn)
+		    
+		    # Liberar conexión
+		    self$releaseConnection(dbConn)
+		     
+		    # Mostrar el error.
 		    stop(e)
+		    
+		  })
+		},
+		
+		actualizarPercentilesEstacion = function(omm_id, datos) {
+		  # datos debe ser un data.frame; si es un tibble, incluso con el unname
+		  # que se hace al llamar a DBI::dbBind, DBI::dbBind falla indicando:
+		  # "`params` must not be named.". Ver: https://rdrr.io/cran/RPostgres/src/R/dbBind_PqResult.R
+		  datos <- as.data.frame(datos)
+		  
+		  # Obtener conexión a la DB
+		  dbConn <- self$getConnection()
+		  
+		  # Iniciar transaccion
+		  DBI::dbBegin(dbConn)
+		  
+		  tryCatch({
+		    # Insertar datos
+		    query <- paste0("INSERT INTO percentil_valor_pentada (normal_configuracion_id, omm_id, pentada_fin, ancho_ventana_pentadas, variable_id, estadistico, percentil, valor) ",
+		                    "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (normal_configuracion_id, omm_id, pentada_fin, ancho_ventana_pentadas, variable_id, estadistico, percentil) ",
+		                    "DO UPDATE SET valor = EXCLUDED.valor")
+		    for (seq_index in seq(from = 1, to = nrow(datos))) {
+		      fila <- datos[seq_index,]
+		      self$executeRawStatement(dbConn, query, unname(fila))
+		    }
+		    
+		    # Finalizar transaccion
+		    DBI::dbCommit(dbConn)
+		    
+		    # Liberar conexión
+		    self$releaseConnection(dbConn)
+		    
+		  }, error = function(e) {
+		    
+		    # Error en la transaccion. Hacer rollback.
+		    DBI::dbRollback(conn = dbConn)
+		    
+		    # Liberar conexión
+		    self$releaseConnection(dbConn)
+		     
+		    # Mostrar el error.
+		    stop(e)
+		    
 		  })
 		}
 	)

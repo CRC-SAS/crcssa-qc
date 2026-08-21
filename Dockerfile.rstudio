@@ -56,13 +56,11 @@ RUN apt-get --quiet --assume-yes update && \
 
 # Install R packages
 RUN R -e "options(warn=2); install.packages('anomalize', verbose=T, quiet=T, keep_outputs='/tmp/')" \
- && R -e "options(warn=2); install.packages('doSNOW', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('dplyr', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('dbplyr', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('DBI', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('fields', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('fitdistrplus', verbose=T, quiet=T, keep_outputs='/tmp/')" \
- && R -e "options(warn=2); install.packages('foreach', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('fs', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('futile.logger', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('furrr', verbose=T, quiet=T, keep_outputs='/tmp/')"
@@ -79,6 +77,7 @@ RUN R -e "options(warn=2); install.packages('glue', verbose=T, quiet=T, keep_out
  && R -e "options(warn=2); install.packages('lmomco', verbose=T, quiet=T, keep_outputs='/tmp/')"
 RUN R -e "options(warn=2); install.packages('magrittr', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('mgcv', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('pool', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('purrr', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('R.utils', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('R6', verbose=T, quiet=T, keep_outputs='/tmp/')" \
@@ -86,8 +85,7 @@ RUN R -e "options(warn=2); install.packages('magrittr', verbose=T, quiet=T, keep
  && R -e "options(warn=2); install.packages('rlang', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('RPostgres', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('RPostgreSQL', verbose=T, quiet=T, keep_outputs='/tmp/')"
-RUN R -e "options(warn=2); install.packages('snow', verbose=T, quiet=T, keep_outputs='/tmp/')" \
- && R -e "options(warn=2); install.packages('sf', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+RUN R -e "options(warn=2); install.packages('sf', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('sp', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('stlplus', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('stringr', verbose=T, quiet=T, keep_outputs='/tmp/')" \
@@ -95,13 +93,24 @@ RUN R -e "options(warn=2); install.packages('snow', verbose=T, quiet=T, keep_out
  && R -e "options(warn=2); install.packages('testthat', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('tibble', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('tibbletime', verbose=T, quiet=T, keep_outputs='/tmp/')" \
- && R -e "options(warn=2); install.packages('tidyr', verbose=T, quiet=T, keep_outputs='/tmp/')"
-RUN R -e "options(warn=2); install.packages('xts', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('tidyr', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('xts', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('yaml', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('zoo', verbose=T, quiet=T, keep_outputs='/tmp/')"
 # Paquetes archivos el 2023, pero que no tienen un reemplazo!! Se los instalada desde archive!!
 RUN R -e "options(warn=2); install.packages('devtools', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); devtools::install_version('insol', version = '1.2.2', verbose=T, quiet=T, keep_outputs='/tmp/')"
+# Paquetes relaciones con la paralelización de tareas
+RUN R -e "options(warn=2); install.packages('cluster', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('foreach', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+#&& R -e "options(warn=2); install.packages('parallel', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('doParallel', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('snow', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('doSNOW', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('future', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('doFuture', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('progress', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('progressr', verbose=T, quiet=T, keep_outputs='/tmp/')"
 
 
 
@@ -125,6 +134,7 @@ RUN apt-get --quiet --assume-yes update && \
         # to be able to use RPostgreSQL (R)
         libpq-dev \
         # to be able to use httr (R)
+        # to be able to use anomalize (R)
         libcurl4-openssl-dev \
         # to be able to use anomalize (R)
         libssl-dev \
@@ -179,6 +189,19 @@ RUN apt-get --quiet --assume-yes update && \
         redis-tools && \
     rm -rf /var/lib/apt/lists/*
 
+# Create script to load environment variables
+RUN printf "#!/bin/with-contenv sh \n\
+xargs -0 -L1 < /proc/1/environ \
+| grep -vE '^(HOME|USER|PATH|HOSTNAME|TERM|PWD|S6_|SHLVL)=' \
+>> /usr/local/lib/R/etc/Renviron.site \n\
+\n" > /etc/cont-init.d/02-setup-env
+
+# Set minimal permissions to 02-setup-env script
+RUN chmod u=rx,g=rx,o=rx /etc/cont-init.d/02-setup-env
+
+# Setup 02-setup-env to allow it run as a non root user
+RUN chmod u+s /etc/cont-init.d/02-setup-env
+
 
 
 #############################################
@@ -196,8 +219,6 @@ RUN apt-get --quiet --assume-yes update && \
     apt-get --quiet --assume-yes --no-install-recommends install \
         # Management packages
         iputils-ping iproute2 \
-        # To run ./conf/install.pl with perl
-        libyaml-libyaml-perl liblog-log4perl-perl \
         # To use envsubst
         gettext-base
 
@@ -213,9 +234,10 @@ ENTRYPOINT [ "/init" ]
 USER root
 
 # AUTHORIZATION
-# Al acceder a RStudio se solicita usuario y contraseña, las opciones válidas
-# son dos: 1- usuario "rstudio", con la clave que se imprime en el log; y 
-# 2- usuario non-root creado y la contraseña definida para ese usuario.
+# Al acceder a RStudio se solicita usuario y contraseña, las opciones
+# válidas son las siguientes:
+#  1- usuario "root", con la clave que se imprime en el log; y
+#  2- usuario "root", con la contraseña definida con --env PASSWORD=
 
 
 

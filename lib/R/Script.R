@@ -11,7 +11,9 @@ Script <- R6Class("Script",
 		start.time = NULL
 	),
 	public = list(
-		initialize = function(run.dir = NULL, name = NULL, log.level = INFO, create.appender = FALSE) {
+		initialize = function(run.dir = NULL, name = NULL, log.level = INFO,
+		                      create.appender = FALSE) {
+		  
 		  if (is.null(run.dir)) {
 		    stop("Carpeta de ejecución indefinida");
 		  } else if (! dir.exists(run.dir)) {
@@ -48,16 +50,20 @@ Script <- R6Class("Script",
 		  # Se inicializa el logger
 		  appender <- NULL
 		  if (create.appender) {
-		    appender <- futile.logger::appender.tee(paste0(private$run.dir, "/", private$name, ".log"))
+		    appender <- futile.logger::appender.tee(
+		      paste0(private$run.dir, "/", private$name, ".log"))
 		  }
 		  layout <- futile.logger::layout.format('[~l] [~t] ~m')
 		  futile.logger::flog.logger(name = private$name, threshold = log.level,
 		                             layout = layout, appender = appender)
 		  
 		  # Se informa el log level para el script iniciado
-		  futile.logger::flog.info(msg = paste0("Log level del script ", private$name, ": ", names(log.level)))
+		  futile.logger::flog.info(
+		    msg = paste0("Log level del script ", private$name,
+		                 ": ", names(log.level)),
+		    name = private$name)
 		},
-
+		
 		getRunDir = function() {
 		  return (private$run.dir)
 		},
@@ -101,7 +107,9 @@ Script <- R6Class("Script",
 		
 		assertNotRunning = function() {
 		  if (self$isRunning()) {
-		    self$error(paste0("Se esperaba que el script ", self$getName(), " no esté ejecutándose, pero actualmente está corriendo con PID ", self$getPid()))
+		    self$error(paste0("Se esperaba que el script ", self$getName(),
+		                      " no esté ejecutándose, pero actualmente está",
+		                      " corriendo con PID ", self$getPid()))
 		  }
 		},
 		
@@ -117,9 +125,11 @@ Script <- R6Class("Script",
 		      writeLines(text = as.character(pid), con = pid.file)
 		    }
 		    private$start.time <<- Sys.time()
-		    self$info(paste0("Iniciando script ", private$name, " con PID ", pid))
+		    self$info(paste0("Iniciando script ", private$name,
+		                     " con PID ", pid))
 		  } else {
-		    self$error(paste0("El script actualmente esta corriendo con el PID ", pid))
+		    self$error(paste0("El script actualmente esta corriendo",
+		                      " con PID ", pid))
 		  }
 		},
 		
@@ -163,11 +173,21 @@ Script <- R6Class("Script",
 		setRunConfig = function(run.config) {
 		  config.file     <- self$getRunConfigFile()
 		  run.config.yaml <- yaml::as.yaml(run.config)
-		  return (base::write(x = run.config.yaml, file = config.file, ncolumns = 1, append = FALSE))
+		  return (base::write(x = run.config.yaml, file = config.file,
+		                      ncolumns = 1, append = FALSE))
 		},
-
+		
 		getLogLevel = function() {
-		  futile.logger::flog.threshold(name = private$name)
+		  log.level <- futile.logger::INFO
+		  switch(futile.logger::flog.threshold(),
+		    TRACE = { log.level <- futile.logger::TRACE },
+		    DEBUG = { log.level <- futile.logger::DEBUG },
+		    INFO = { log.level <- futile.logger::INFO },
+		    WARN = { log.level <- futile.logger::WARN },
+		    WARNING = { log.level <- futile.logger::WARN },
+		    ERROR = { log.level <- futile.logger::ERROR },
+		    FATAL = { log.level <- futile.logger::FATAL })
+		  return(log.level)
 		},
 		
 		debug = function(mensaje) {

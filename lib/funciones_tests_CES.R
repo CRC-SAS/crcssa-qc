@@ -74,18 +74,18 @@ TestConsistenciaEspacial01 <- function(estacion, registros.pendientes, registros
   # Si no hay suficientes días en registros.estacion, no se puede seguir
   if (min(registros.estacion$fecha) > fecha.ini.primer.ventana) {
     futile.logger::flog.warn(glue::glue(
-      "Estacion {estacion$nombre} ({estacion$omm_id}),",
-      "Test de Consistencia Espacial 01 -- No hay datos suficientes",
-      "para completar la ventana cuyo día central es el primer día",
-      "en los registros pendientes!"))
+      "Estación {estacion$nombre} ({estacion$omm_id}),",
+      " Test de Consistencia Espacial 01 -- No hay datos suficientes",
+      " para completar la ventana cuyo día central es el primer día",
+      " en los registros pendientes!"))
     if (nrow(registros.pendientes) < params.reg.espacial$ancho.ventana) return(empty_result)
   }
   if (max(registros.estacion$fecha) < fecha.fin.ultima.ventana) {
     futile.logger::flog.warn(glue::glue(
-      "Estacion {estacion$nombre} ({estacion$omm_id}),",
-      "Test de Consistencia Espacial 01 -- No hay datos suficientes",
-      "para completar la ventana cuyo día central es el último día",
-      "en los registros pendientes!"))
+      "Estación {estacion$nombre} ({estacion$omm_id}),",
+      " Test de Consistencia Espacial 01 -- No hay datos suficientes",
+      " para completar la ventana cuyo día central es el último día",
+      " en los registros pendientes!"))
     if (nrow(registros.pendientes) < params.reg.espacial$ancho.ventana) return(empty_result)
   }
   
@@ -95,8 +95,8 @@ TestConsistenciaEspacial01 <- function(estacion, registros.pendientes, registros
   # Si no hay datos de estaciones vecinas, no se puede seguir
   if (nrow(registros.est.vecinas) == 0) {
     futile.logger::flog.warn(glue::glue(
-      "Estacion {estacion$nombre} ({estacion$omm_id}), Test de Consistencia ",
-      "Espacial 01 -- No hay datos para estaciones vecinas!!"))
+      "Estación {estacion$nombre} ({estacion$omm_id}), Test de Consistencia",
+      " Espacial 01 -- No hay datos para estaciones vecinas!!"))
     return(empty_result)
   }
   
@@ -149,7 +149,7 @@ TestConsistenciaEspacial01 <- function(estacion, registros.pendientes, registros
       # --- La funcion se corre para ventanas temporales de ancho definido arriba.
       
       t <- proc.time()
-      resultados.espaciales <- datos.var.analizada %>% 
+      resultados.espaciales <- datos.var.analizada %>%
         dplyr::mutate( re_es = 
                          zoo::rollapply(data = ., 
                                         by.column = FALSE,
@@ -160,17 +160,21 @@ TestConsistenciaEspacial01 <- function(estacion, registros.pendientes, registros
                                         reg.esp.min.corr = params.reg.espacial$min.corr,
                                         by = 1,
                                         align = "center",
-                                        fill = NA) %>% 
+                                        fill = NA) %>%
                          # se transforma la salida (de tipo matrix) a una lista iterable por purrr::map
                          # porque purrr, por el momento, no soporta matrices, ver: 
                          # https://github.com/tidyverse/purrr/issues/341#issuecomment-362950447
-                         purrr::array_tree(2) %>% purrr::transpose() %>% 
-                         # se selecciona x.prima y s.prima (por pos), y se hace un cast a double
-                         purrr::map(~ .x[3:4]) %>% purrr::map(~ purrr::modify(.x, as.double)) %>%
-                         # se agrega nombres a la lista
-                         purrr::map(~ purrr::set_names(.x, c("x.prima", "s.prima"))) ) %>%
-        # se transforma la lista a data.frame y se omite re_es porque ya no tiene utilidad
-        dplyr::bind_cols( purrr::map_df(.$re_es, ~.x) ) %>% dplyr::select(-re_es)
+                         { if ( length(dim(.)) == 2 )
+                           # Esto falla si zoo::rollapply no retorna una matriz.
+                           purrr::array_tree(2) %>% purrr::transpose() %>% 
+                           # se selecciona x.prima y s.prima (por pos), y se hace un cast a double
+                           purrr::map(~ .x[3:4]) %>% purrr::map(~ purrr::modify(.x, as.double)) %>%
+                           # se agrega nombres a la lista
+                           purrr::map(~ purrr::set_names(.x, c("x.prima", "s.prima")))
+                         else
+                           list(list(x.prima = NA, s.prima = NA))
+                         }
+        ) %>% tidyr::unnest_wider(re_es)  # se tranforma la list en re_es en columnas
       t2 <- proc.time() - t
       
       
@@ -262,18 +266,18 @@ TestConsistenciaEspacial02 <- function(estacion, registros.pendientes, registros
   # Si no hay registros complementarios para la estación central, no se puede seguir
   if (min(registros.estacion$fecha) > fecha.min ) {
     futile.logger::flog.warn(glue::glue(
-      "Estacion {estacion$nombre} ({estacion$omm_id}),",
-      "Test de Consistencia Espacial 02 -- Se requiere, como mínimo,",
-      "un mes de datos previos al mes del primer pendiente!"))
+      "Estación {estacion$nombre} ({estacion$omm_id}),",
+      " Test de Consistencia Espacial 02 -- Se requiere, como mínimo,",
+      " un mes de datos previos al mes del primer pendiente!"))
     if (nrow(registros.pendientes) < 31) return(empty_result) # el test requiere 15 dias previos y posteriores (una ventana de 31 días)
   }
   
   # Si no hay registros complementarios para la estación central, no se puede seguir
   if (max(registros.estacion$fecha) < fecha.max ) {
     futile.logger::flog.warn(glue::glue(
-      "Estacion {estacion$nombre} ({estacion$omm_id}),",
-      "Test de Consistencia Espacial 02 -- Se requiere, como mínimo,",
-      "un mes de datos posteriores al mes del último pendiente!"))
+      "Estación {estacion$nombre} ({estacion$omm_id}),",
+      " Test de Consistencia Espacial 02 -- Se requiere, como mínimo,",
+      " un mes de datos posteriores al mes del último pendiente!"))
     if (nrow(registros.pendientes) < 31) return(empty_result) # el test requiere 15 dias previos y posteriores (una ventana de 31 días)
   }
   
@@ -283,8 +287,8 @@ TestConsistenciaEspacial02 <- function(estacion, registros.pendientes, registros
   # Si no hay datos de estaciones vecinas, no se puede seguir
   if (nrow(registros.est.vecinas) == 0) {
     futile.logger::flog.warn(glue::glue(
-      "Estacion {estacion$nombre} ({estacion$omm_id}), Test de Consistencia ",
-      "Espacial 02 -- No hay datos para estaciones vecinas!!"))
+      "Estación {estacion$nombre} ({estacion$omm_id}), Test de Consistencia",
+      " Espacial 02 -- No hay datos para estaciones vecinas!!"))
     return(empty_result)
   }
   
@@ -447,8 +451,8 @@ TestConsistenciaEspacial03 <- function(estacion, registros.pendientes, registros
   # Si no hay registros complementarios para la estación central, no se puede seguir
   if (nrow(registros.estacion) == 0) {
     futile.logger::flog.warn(glue::glue(
-      "Estacion {estacion$nombre} ({estacion$omm_id}), Test de Consistencia ",
-      "Espacial 03 -- No hay datos para la estación central!!"))
+      "Estación {estacion$nombre} ({estacion$omm_id}), Test de Consistencia",
+      " Espacial 03 -- No hay datos para la estación central!!"))
     return(empty_result)
   }
   
@@ -458,8 +462,8 @@ TestConsistenciaEspacial03 <- function(estacion, registros.pendientes, registros
   # Si no hay datos de estaciones vecinas, no se puede seguir
   if (nrow(registros.est.vecinas) == 0) {
     futile.logger::flog.warn(glue::glue(
-      "Estacion {estacion$nombre} ({estacion$omm_id}), Test de Consistencia ",
-      "Espacial 03 -- No hay datos para estaciones vecinas!!"))
+      "Estación {estacion$nombre} ({estacion$omm_id}), Test de Consistencia",
+      " Espacial 03 -- No hay datos para estaciones vecinas!!"))
     return(empty_result)
   }
   
@@ -640,8 +644,8 @@ TestConsistenciaEspacial04 <- function(estacion, registros.pendientes, registros
   # Si no hay registros complementarios para la estación central, no se puede seguir
   if (nrow(registros.estacion) == 0) {
     futile.logger::flog.warn(glue::glue(
-      "Estacion {estacion$nombre} ({estacion$omm_id}), Test de Consistencia ",
-      "Espacial 04 -- No hay datos para la estación central!!"))
+      "Estación {estacion$nombre} ({estacion$omm_id}), Test de Consistencia",
+      " Espacial 04 -- No hay datos para la estación central!!"))
     return(empty_result)
   }
   
@@ -651,8 +655,8 @@ TestConsistenciaEspacial04 <- function(estacion, registros.pendientes, registros
   # Si no hay datos de estaciones vecinas, no se puede seguir
   if (nrow(registros.est.vecinas) == 0) {
     futile.logger::flog.warn(glue::glue(
-      "Estacion {estacion$nombre} ({estacion$omm_id}), Test de Consistencia ",
-      "Espacial 04 -- No hay datos para estaciones vecinas!!"))
+      "Estación {estacion$nombre} ({estacion$omm_id}), Test de Consistencia",
+      " Espacial 04 -- No hay datos para estaciones vecinas!!"))
     return(empty_result)
   }
   
@@ -808,8 +812,8 @@ TestConsistenciaEspacial05 <- function(estacion, registros.pendientes,
   # Si no hay suficientes estaciones vecinas, no se puede seguir
   if (nrow(estaciones.vecinas) < min.estaciones.prediccion) {
     futile.logger::flog.warn(glue::glue(
-      "Estacion {estacion$nombre} ({estacion$omm_id}), Test de Consistencia ",
-      "Espacial 05 -- No hay suficientes estaciones vecinas!!"))
+      "Estación {estacion$nombre} ({estacion$omm_id}), Test de Consistencia",
+      " Espacial 05 -- No hay suficientes estaciones vecinas!!"))
     return(empty_result)
   }
   
@@ -820,8 +824,8 @@ TestConsistenciaEspacial05 <- function(estacion, registros.pendientes,
   # Si no hay datos de estaciones vecinas, no se puede seguir
   if (nrow(registros.est.vecinas) == 0) {
     futile.logger::flog.warn(glue::glue(
-      "Estacion {estacion$nombre} ({estacion$omm_id}), Test de Consistencia "),
-      "Espacial 05 -- No hay datos para estaciones vecinas!!")
+      "Estación {estacion$nombre} ({estacion$omm_id}), Test de Consistencia"),
+      " Espacial 05 -- No hay datos para estaciones vecinas!!")
     return(empty_result)
   }
   
@@ -832,8 +836,8 @@ TestConsistenciaEspacial05 <- function(estacion, registros.pendientes,
   # Si no hay estadisticas, no se puede seguir
   if (nrow(estadisticas) == 0) {
     futile.logger::flog.warn(glue::glue(
-      "Estacion {estacion$nombre} ({estacion$omm_id}), Test de Consistencia "),
-      "Espacial 05 -- No hay estadisticas precalculadas para los meses y variables pendientes!!")
+      "Estación {estacion$nombre} ({estacion$omm_id}), Test de Consistencia"),
+      " Espacial 05 -- No hay estadisticas precalculadas para los meses y variables pendientes!!")
     return(empty_result)
   }
   

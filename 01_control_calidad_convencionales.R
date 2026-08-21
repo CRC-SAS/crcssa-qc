@@ -125,29 +125,33 @@ script$start()
 # ------------------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------#
-# --- PASO 4. Conectar a base de datos e instanciar facades ----
+# --- PASO 4. Buscar estaciones con las cuales trabajar ----
 
-# a. Conectar a la base de datos e indicar que el huso horario a utilizar es UTC
-con <- DBI::dbConnect(drv = RPostgres::Postgres(),
-                      dbname = config$db$name,
-                      user = config$db$user,
-                      password = config$db$pass,
-                      host = config$db$host,
-                      port = config$db$port)
-DBI::dbExecute(con, "SET TIME ZONE 'UTC'") # Definir zona horaria como UTC
+# a. Conectar a base de datos e indicar timezone para la sesion
+con <- DBI::dbConnect(
+  drv = RPostgres::Postgres(),
+  dbname = config$db$name,
+  user = config$db$user,
+  password = config$db$pass,
+  host = config$db$host,
+  port = config$db$port)
+DBI::dbExecute(con, "SET TIME ZONE 'UTC'")
 
-# b. Crear facades para manipular entidades (estaciones)
+# b. Crear facade de estacion
 estacion.facade <- EstacionFacade$new(con)
+
+# c. Buscar estaciones
+script$info("Buscando estaciones convencionales para controlar la calidad de sus datos")
+estaciones <- estacion.facade$buscar() %>% 
+  dplyr::filter(pais_id != "AQ", pais_id %in% config$params$paises.a.considerar)
+
+# d. Cerrar conexion a base de datos
+DBI::dbDisconnect(con)
 
 # ------------------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------#
 # --- PASO 5. Efectuar controles de calidad por estacion ----
-
-# Buscar estaciones a las cuales se les aplicara el control de calidad
-script$info("Buscando estaciones convencionales para controlar datos")
-estaciones <- estacion.facade$buscar() %>% 
-  dplyr::filter(pais_id != "AQ", pais_id %in% config$params$paises.a.considerar)
 
 # Crear tarea distribuida y ejecutarla
 task.control.calidad <- Task$new(parent.script = script, 
@@ -193,7 +197,6 @@ if (length(task.control.calidad.errors) > 0) {
                          error.obj$error),
                  abort.execution = FALSE)
   }
-  DBI::dbDisconnect(con)
   script$error("Finalizando script de forma ANORMAL")
 } else {
   script$info("No han ocurrido errores durante la ejecución de los controles de calidad!")
@@ -202,12 +205,10 @@ if (length(task.control.calidad.errors) > 0) {
 # ------------------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------#
-# --- PASO 6. Finalizar script cerrando conexion a base de datos ----
+# --- PASO 6. Finalizar script (borrar PID del proceso) ----
 
-# a. Cerrar conexion a base de datos
-DBI::dbDisconnect(con)
-
-# b. Finalizar script
+# Borrar PID
 script$stop()
+
 # ------------------------------------------------------------------------------
 

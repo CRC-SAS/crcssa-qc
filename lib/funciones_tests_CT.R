@@ -488,8 +488,8 @@ TestContinuidadTemporal06 <- function(estacion, registros.pendientes, parametros
     # Se define funcion que se aplica a cada variable
     .f = function(variable_analizada) {
       futile.logger::flog.info(glue::glue(
-        "Estacion {estacion$nombre} ({estacion$omm_id}), Test de Continuidad ",
-        "Temporal 06 para \"{variable_analizada}\" -- Iniciando análisis."))
+        "Estación {estacion$nombre} ({estacion$omm_id}), Test de Continuidad",
+        " Temporal 06 para \"{variable_analizada}\" -- Iniciando análisis."))
       
       # La variable esta incluida en el test.
       if (! is.null(metodos.calculo$particulares[[variable_analizada]])) {
@@ -513,9 +513,9 @@ TestContinuidadTemporal06 <- function(estacion, registros.pendientes, parametros
       # Si no hay registros sobre los que aplicar el test no se puede continuar
       if (nrow(registros.pendientes.1) <= min.n.datos) {
         futile.logger::flog.warn(glue::glue(
-          "Estacion {estacion$nombre} ({estacion$omm_id}), Test de Continuidad ",
-          "Temporal 06 para \"{variable_analizada}\" -- No se cumple la ",
-          "condición de días mínimmos necesarios para correr el test!"))
+          "Estación {estacion$nombre} ({estacion$omm_id}), Test de Continuidad",
+          " Temporal 06 para \"{variable_analizada}\" -- No se cumple la",
+          " condición de días mínimmos necesarios para correr el test!"))
         return (empty_result)
       }
       
@@ -557,9 +557,9 @@ TestContinuidadTemporal06 <- function(estacion, registros.pendientes, parametros
         # que se devuelve el dataframe empty_result
         if ( stringr::str_detect(as.character(e), 'There is at least one subseries for which all values are missing') ) {
           futile.logger::flog.warn(glue::glue(
-            "Estacion {estacion$nombre} ({estacion$omm_id}), Test de Continuidad Temporal 06 ",
-            "para \"{variable_analizada}\" -- No hay suficientes datos para correr el test!! ",
-            "Hay al menos una subserie para la que faltan todos los valores!!"))
+            "Estación {estacion$nombre} ({estacion$omm_id}), Test de Continuidad Temporal 06",
+            " para \"{variable_analizada}\" -- No hay suficientes datos para correr el test!!",
+            " Hay al menos una subserie para la que faltan todos los valores!!"))
           base::invokeRestart("return_empty")
         }
       })

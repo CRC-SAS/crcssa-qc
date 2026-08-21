@@ -61,13 +61,11 @@ RUN apt-get --quiet --assume-yes update && \
 
 # Install R packages
 RUN R -e "options(warn=2); install.packages('anomalize', verbose=T, quiet=T, keep_outputs='/tmp/')" \
- && R -e "options(warn=2); install.packages('doSNOW', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('dplyr', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('dbplyr', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('DBI', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('fields', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('fitdistrplus', verbose=T, quiet=T, keep_outputs='/tmp/')" \
- && R -e "options(warn=2); install.packages('foreach', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('fs', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('futile.logger', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('furrr', verbose=T, quiet=T, keep_outputs='/tmp/')"
@@ -84,6 +82,7 @@ RUN R -e "options(warn=2); install.packages('glue', verbose=T, quiet=T, keep_out
  && R -e "options(warn=2); install.packages('lmomco', verbose=T, quiet=T, keep_outputs='/tmp/')"
 RUN R -e "options(warn=2); install.packages('magrittr', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('mgcv', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('pool', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('purrr', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('R.utils', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('R6', verbose=T, quiet=T, keep_outputs='/tmp/')" \
@@ -91,8 +90,7 @@ RUN R -e "options(warn=2); install.packages('magrittr', verbose=T, quiet=T, keep
  && R -e "options(warn=2); install.packages('rlang', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('RPostgres', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('RPostgreSQL', verbose=T, quiet=T, keep_outputs='/tmp/')"
-RUN R -e "options(warn=2); install.packages('snow', verbose=T, quiet=T, keep_outputs='/tmp/')" \
- && R -e "options(warn=2); install.packages('sf', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+RUN R -e "options(warn=2); install.packages('sf', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('sp', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('stlplus', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('stringr', verbose=T, quiet=T, keep_outputs='/tmp/')" \
@@ -100,13 +98,24 @@ RUN R -e "options(warn=2); install.packages('snow', verbose=T, quiet=T, keep_out
  && R -e "options(warn=2); install.packages('testthat', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('tibble', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('tibbletime', verbose=T, quiet=T, keep_outputs='/tmp/')" \
- && R -e "options(warn=2); install.packages('tidyr', verbose=T, quiet=T, keep_outputs='/tmp/')"
-RUN R -e "options(warn=2); install.packages('xts', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('tidyr', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('xts', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('yaml', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); install.packages('zoo', verbose=T, quiet=T, keep_outputs='/tmp/')"
 # Paquetes archivos el 2023, pero que no tienen un reemplazo!! Se los instalada desde archive!!
 RUN R -e "options(warn=2); install.packages('devtools', verbose=T, quiet=T, keep_outputs='/tmp/')" \
  && R -e "options(warn=2); devtools::install_version('insol', version = '1.2.2', verbose=T, quiet=T, keep_outputs='/tmp/')"
+# Paquetes relaciones con la paralelización de tareas
+RUN R -e "options(warn=2); install.packages('cluster', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('foreach', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+#&& R -e "options(warn=2); install.packages('parallel', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('doParallel', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('snow', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('doSNOW', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('future', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('doFuture', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('progress', verbose=T, quiet=T, keep_outputs='/tmp/')" \
+ && R -e "options(warn=2); install.packages('progressr', verbose=T, quiet=T, keep_outputs='/tmp/')"
 
 
 
@@ -130,6 +139,7 @@ RUN apt-get --quiet --assume-yes update && \
         # to be able to use RPostgreSQL (R)
         libpq-dev \
         # to be able to use httr (R)
+        # to be able to use anomalize (R)
         libcurl4-openssl-dev \
         # to be able to use anomalize (R)
         libssl-dev \
@@ -228,8 +238,6 @@ ARG DEBIAN_FRONTEND=noninteractive
 # Install OS packages
 RUN apt-get --quiet --assume-yes update && \
     apt-get --quiet --assume-yes --no-install-recommends install \
-        # to run ./conf/install.pl with perl
-        libyaml-libyaml-perl liblog-log4perl-perl \
         # to save scripts PID
         # to check container health
         redis-tools && \
@@ -432,8 +440,9 @@ ARG QCD_HOME
 # Setup CRON for root user
 RUN (cat ${QCD_HOME}/crontab.conf) | crontab -
 
-# Create standard directories used for specific types of user-specific data, as defined 
-# by the XDG Base Directory Specification. For when "docker run --user uid:gid" is used.
+# Create standard directories used for specific types of user-specific
+# data, as defined by the XDG Base Directory Specification. This is
+# mandatory to avoid issues when running "docker run --user uid:gid".
 # OBS: don't forget to add --env HOME=/home when running the container.
 RUN mkdir -p /home/.local/share && \
     mkdir -p /home/.cache && \
@@ -449,7 +458,8 @@ CMD [ "cron", "-fL", "15" ]
 # or docker run your-image /your/program ...
 
 # Configurar verificación de la salud del contenedor
-HEALTHCHECK --interval=3s --timeout=3s --retries=3 CMD bash /opt/utils/check-healthy
+HEALTHCHECK --interval=3s --timeout=3s --retries=3 \
+    CMD bash /opt/utils/check-healthy
 
 # Set work directory
 WORKDIR ${QCD_HOME}

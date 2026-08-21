@@ -10,15 +10,15 @@ require(purrr)
 RegistroDiarioFacade <- R6Class("RegistroDiarioFacade",
 	inherit = Facade,
 	public = list(
-		initialize = function(con) {
-			private$con <- con
+		initialize = function(conn) {
+		  private$conn <- conn
 		},
 
 		buscar = function(omm_id = NULL, variable_id = NULL, estado.registro = NULL,
 		                  fecha.desde = NULL, fecha.hasta = NULL, con.estado.variable = FALSE) {
 		  # a. Buscar registros por estacion y estado de registro
 		  filtros.ancho   <- list(omm_id = omm_id, estado = estado.registro)
-		  registros.ancho <- private$filtrar(dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'estacion_registro_diario')), 
+		  registros.ancho <- private$filtrar(dplyr::tbl(src = private$conn, dbplyr::in_schema('public', 'estacion_registro_diario')), 
 		                                     filtros.ancho)
 		  
 		  # b. Filtrar por fecha desde y hasta de ser necesario
@@ -55,7 +55,7 @@ RegistroDiarioFacade <- R6Class("RegistroDiarioFacade",
 		    
 		    # i. Buscar registros de estado
 		    filtros.variable <- list(omm_id = omm_id, variable = variable_id)
-		    registros.estado <- private$filtrar(dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'estacion_variable_estado')), 
+		    registros.estado <- private$filtrar(dplyr::tbl(src = private$conn, dbplyr::in_schema('public', 'estacion_variable_estado')), 
 		                                        filtros.variable) %>%
 		      dplyr::rename(variable_id = variable) %>%
 		      dplyr::mutate(estado = as.character(estado)) %>%
@@ -77,18 +77,156 @@ RegistroDiarioFacade <- R6Class("RegistroDiarioFacade",
 		  return (registros.diarios)
 		},
 
-		# buscarResultadosTests = function(red_id = NULL, estacion_id = NULL, variable_id = NULL,
-		#                                  fecha.desde = NULL, fecha.hasta = NULL, resultado.test = NULL) {
-		#   filtros    <- list(red_id = red_id, estacion_id = as.character(estacion_id), variable_id = variable_id,
-		#                      fecha.desde = fecha.desde, fecha.hasta = fecha.hasta, resultado.test = resultado.test)
-		#   resultados <- private$filtrar(dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'registro_diario_test')), filtros)
-		#   return (resultados)
-		# },
+		buscarResultadosTests = function(omm_id = NULL, variable_id = NULL, fecha.desde = NULL, fecha.hasta = NULL) {
+		  
+		  # 1. Buscar registros diarios
+		  registros_diarios <- dplyr::tbl(
+		    src = private$conn, from = dbplyr::in_schema('public', 'estacion_registro_diario'))
+		  # 1.1. Filtrar por estación o estaciones
+		  registros_diarios <- private$filtrar(
+		    registros = registros_diarios, filtros = list(omm_id = omm_id))
+		  # 1.2. Filtrar por fechas  
+		  if (! is.null(fecha.desde))
+		    registros_diarios <- registros_diarios %>%
+		      dplyr::filter(fecha >= fecha.desde)
+		  if (! is.null(fecha.hasta))
+		    registros_diarios <- registros_diarios %>%
+		      dplyr::filter(fecha <= fecha.hasta)
+		  # 1.3. Convertir formato ancho a formato largo
+		  registros_diarios <- tidyr::pivot_longer(
+		    data = registros_diarios,
+		    cols = -c(omm_id, fecha, estado),
+		    names_to = 'variable',
+		    values_to = 'valor')
+		  # 1.4. Filtrar por variable o variables
+		  registros_diarios <- private$filtrar(
+		    registros = registros_diarios, filtros = list(variable = variable_id))
+		  # 1.5. Leer datos de la Base de Datos
+		  registros_diarios <- dplyr::collect(registros_diarios)
+		  
+		  # 1.6. Renombrar y seleccionar columnas
+		  registros_diarios <- registros_diarios %>%
+		    dplyr::rename(estado_global = 'estado', valor_actual = 'valor') %>%
+		    dplyr::select(omm_id, fecha, variable, valor_actual, estado_global)
+		  
+		  # 1.7. Mejorar descripción de los estados
+		  registros_diarios <- registros_diarios %>%
+		    dplyr::mutate(
+		      estado_global = dplyr::case_when(
+		        estado_global == 'P' ~ 'Pendiente',
+		        estado_global == 'D' ~ 'Dudoso',
+		        estado_global == 'V' ~ 'Validado',
+		        estado_global == 'R' ~ 'Revisado',
+		        TRUE ~ NA_character_)
+		      )
+		  
+		  # 2. Buscar estados de las variable
+		  estado_variables <- dplyr::tbl(
+		    src = private$conn, from = dbplyr::in_schema('public', 'estacion_variable_estado'))
+		  # 2.1. Filtrar por estación o estaciones
+		  estado_variables <- private$filtrar(
+		    registros = estado_variables, filtros = list(omm_id = omm_id))
+		  # 2.2. Filtrar por fechas  
+		  if (! is.null(fecha.desde))
+		    estado_variables <- estado_variables %>%
+		      dplyr::filter(fecha >= fecha.desde)
+		  if (! is.null(fecha.hasta))
+		    estado_variables <- estado_variables %>%
+		      dplyr::filter(fecha <= fecha.hasta)
+		  # 2.3. Filtrar por variable o variables
+		  estado_variables <- private$filtrar(
+		    registros = estado_variables, filtros = list(variable = variable_id))
+		  # 2.4. Leer datos de la Base de Datos
+		  estado_variables <- dplyr::collect(estado_variables)
+		  
+		  # 2.5. Renombrar y seleccionar columnas
+		  estado_variables <- estado_variables %>%
+		    dplyr::rename(estado_variable = 'estado', valor_original = 'valor') %>%
+		    dplyr::select(omm_id, fecha, variable, valor_original, estado_variable)
+		  
+		  # 2.6. Mejorar descripción de los estados
+		  estado_variables <- estado_variables %>%
+		    dplyr::mutate(
+		      estado_variable = dplyr::case_when(
+		        estado_variable == 'A' ~ 'Aprobado',
+		        estado_variable == 'S' ~ 'Sospechoso',
+		        estado_variable == 'F' ~ 'Faltante',
+		        estado_variable == 'R' ~ 'Ratificado',
+		        estado_variable == 'C' ~ 'Corregido',
+		        estado_variable == 'E' ~ 'Eliminado',
+		        estado_variable == 'N' ~ 'NoCorregible',
+		        TRUE ~ NA_character_)
+		      )
+		  
+		  # 3. Buscar resultados de los tests
+		  resultado_tests <- dplyr::tbl(
+		    src = private$conn, from = dbplyr::in_schema('public', 'estacion_variable_test'))
+		  # 3.1. Filtrar por estación o estaciones
+		  resultado_tests <- private$filtrar(
+		    registros = resultado_tests, filtros = list(omm_id = omm_id))
+		  # 3.2. Filtrar por fechas  
+		  if (! is.null(fecha.desde))
+		    resultado_tests <- resultado_tests %>%
+		      dplyr::filter(fecha >= fecha.desde)
+		  if (! is.null(fecha.hasta))
+		    resultado_tests <- resultado_tests %>%
+		      dplyr::filter(fecha <= fecha.hasta)
+		  # 3.3. Filtrar por variable o variables
+		  resultado_tests <- private$filtrar(
+		    registros = resultado_tests, filtros = list(variable = variable_id))
+		  # 3.4. Leer datos de la Base de Datos
+		  resultado_tests <- dplyr::collect(resultado_tests)
+		  
+		  # 3.5. Se transforman los resultados de los tests en registros anchos
+		  resultado_tests <- resultado_tests %>%
+		    dplyr::mutate(test_clean = dplyr::case_when(
+		      test == 'RF_01'  ~ 'RF01',
+		      # Handles all your RV_01 -> RV01, CT_01 -> CT01 patterns smoothly
+		      grepl('_', test) ~ gsub('_', '', test),
+		      TRUE ~ test)
+		    ) %>%
+		    # Group to create a single row placeholder for matching entries
+		    dplyr::group_by(omm_id, fecha, variable, test_clean) %>%
+		    dplyr::summarize(has_test = 'X', .groups = 'drop') %>%
+		    tidyr::pivot_wider(
+		      names_from = test_clean,
+		      values_from = has_test
+		    )
+		  
+		  # 4. Agregar estados de las variables y resultados de los tests
+		  final_data <- registros_diarios %>%
+		    dplyr::left_join(estado_variables, by = c('omm_id', 'fecha', 'variable')) %>%
+		    dplyr::left_join(resultado_tests, by = c('omm_id', 'fecha', 'variable'))
+		  
+		  # 5. Agregar tests que no aparecen en final_data
+		  tests_existentes <- c(
+		    'RF01',
+		    'RV01', 'RV02', 'RV03', 'RV04', 'RV05', 'RV06', 'RV07',
+		    'CT01', 'CT02', 'CT03', 'CT04', 'CT05', 'CT06',
+		    'CEV01', 'CEV02', 'CEV03', 'CEV04', 'CEV05', 'CEV06', 'CEV07', 'CEV08', 'CEV09', 'CEV10', 'CEV11',
+		    'CES01', 'CES02', 'CES03', 'CES04', 'CES05')
+		  tests_faltantes <- setdiff(tests_existentes, names(final_data))
+		  final_data[tests_faltantes] <- NA
+		  
+		  # 6. Seleccionar y ordenar columnas
+		  final_data <- final_data %>%
+		    dplyr::select(
+		      omm_id, fecha, estado_global,
+		      variable, valor_actual, valor_original, estado_variable,
+		      dplyr::all_of(tests_existentes),
+		      dplyr::everything()
+		    )
+		  
+		  # 7. Retornar resultado final
+		  return (final_data)
+		},
 
 		primeraFechaRegistro = function(omm_id = NULL, estado.registro = NULL) {
 		  filtros   <- list(omm_id = omm_id, estado = estado.registro)
-		  registros <- private$filtrar(dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'estacion_registro_diario')), 
-		                               filtros) %>%
+		  registros <- 
+		    private$filtrar(
+		      dplyr::tbl(src = private$conn, dbplyr::in_schema('public', 'estacion_registro_diario')), 
+		      filtros) %>%
 		    dplyr::summarise(primera.fecha = min(fecha, na.rm = TRUE)) %>%
 		    dplyr::collect()
 		  return (registros$primera.fecha)
@@ -96,10 +234,12 @@ RegistroDiarioFacade <- R6Class("RegistroDiarioFacade",
 
 		ultimaFechaRegistro = function(omm_id = NULL, estado.registro = NULL) {
 		  filtros   <- list(omm_id = omm_id, estado = estado.registro)
-		  registros <- private$filtrar(dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'estacion_registro_diario')), 
-		                               filtros) %>%
-	      dplyr::summarise(ultima.fecha = max(fecha, na.rm = TRUE)) %>%
-	      dplyr::collect()
+		  registros <- 
+		    private$filtrar(
+		      dplyr::tbl(src = private$conn, dbplyr::in_schema('public', 'estacion_registro_diario')), 
+		      filtros) %>%
+		    dplyr::summarise(ultima.fecha = max(fecha, na.rm = TRUE)) %>%
+		    dplyr::collect()
 		  return (registros$ultima.fecha)
 		},
 
@@ -108,13 +248,19 @@ RegistroDiarioFacade <- R6Class("RegistroDiarioFacade",
 		  # registros.nuevos debe ser un data.frame; si es un tibble, incluso con el
 		  # unname que se hace al llamar a DBI::dbBind, DBI::dbBind falla indicando:
 		  # "`params` must not be named.". Ver: https://rdrr.io/cran/RPostgres/src/R/dbBind_PqResult.R
-		  registros.nuevos <- as.data.frame(registros.nuevos)
+		  registros.nuevos <- as.data.frame(registros.nuevos) %>%
+		    dplyr::select(omm_id, fecha, tmax, tmin, tmed, td, pres_est, pres_nm, 
+		                  prcp, hr, helio, nub, vmax_d, vmax_f, vmed, estado, 
+		                  num_observaciones)
 		  
-		  # i. Se inicia una transaccion y se realizan las operaciones en un bloque tryCatch
-		  DBI::dbBegin(conn = private$con)
+		  # Obtener conexión a la DB
+		  dbConn <- self$getConnection()
+		  
+		  # Iniciar transaccion
+		  DBI::dbBegin(dbConn)
 		  
 		  tryCatch({
-		    # ii. Insertar nuevos datos en estacion_registro_diario actualizando los datos ya existentes
+		    # Insertar nuevos datos en estacion_registro_diario actualizando los datos ya existentes
 		    query <- paste0("INSERT INTO estacion_registro_diario(omm_id, fecha, tmax, tmin, tmed, td, pres_est, pres_nm, prcp, hr, helio, nub, vmax_d, vmax_f, vmed, estado, num_observaciones) ",
 		                    "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) ON CONFLICT (omm_id, fecha) ",
 		                    "DO UPDATE SET tmax = EXCLUDED.tmax, tmin = EXCLUDED.tmin, tmed = EXCLUDED.tmed, td = EXCLUDED.td, pres_est = EXCLUDED.pres_est, pres_nm = EXCLUDED.pres_nm, ",
@@ -122,17 +268,107 @@ RegistroDiarioFacade <- R6Class("RegistroDiarioFacade",
 		                    "estado = EXCLUDED.estado, num_observaciones = EXCLUDED.num_observaciones")
 		    for (seq_index in seq(from = 1, to = nrow(registros.nuevos))) {
 		      fila <- registros.nuevos[seq_index,]
-		      res  <- DBI::dbSendStatement(private$con, query)
-		      DBI::dbBind(res, unname(fila))
-		      DBI::dbClearResult(res)
+		      self$executeRawStatement(dbConn, query, unname(fila))
+		    }
+	
+		    # Iniciar verificaciones.
+		    #    1- Primera verificación:
+		    #       - No deben existir registros no pendientes luego del
+		    #         primer registro pendiente de la estación!
+		    #    2- Segunda verificación (SI DE CUMPLE LA PRIMERA):
+		    #       - Si algún registro ya verificado es actualizado (quedando
+		    #         nuevamente como pendiente), entonces es necesario borrar
+		    #         las entradas correspondientes en las tablas:
+		    #         estacion_variable_estado y estacion_variable_test.
+		    #         O en caso de no hacerlo, hacer un rollback.
+		    
+		    # 1era verificación:
+		    # Verificar que los registros pendientes sean contínuos. El control
+		    # de calidad falla para aquellos registros con estado igual a P que
+		    # estén entre registros con estado distinto de P.
+		    hay_pendientes_no_continuos <- self$executeRawSelectStatement(
+		      conn = dbConn,
+		      query = paste0(
+		        "SELECT EXISTS (",
+		        "       SELECT 1",
+		        "         FROM estacion_registro_diario r",
+		        "        WHERE r.omm_id = ", omm_id,
+		        "          AND r.fecha > (",
+		        "              SELECT MIN(fecha)",
+		        "                FROM estacion_registro_diario",
+		        "               WHERE omm_id = r.omm_id",
+		        "                 AND estado = 'P'::estado_registro",
+		        "                )",
+		        "          AND r.estado <> 'P'::estado_registro",
+		        "  );")) %>% as.logical()
+		    if (hay_pendientes_no_continuos) {
+		      error_message = paste0(
+		        "Se detectaron registros pandientes no consecutivos",
+		        " para la estacion ", omm_id)
+		      stop(error_message, call. = FALSE)
 		    }
 		    
-		    # iii. Hacer commit
-		    DBI::dbCommit(conn = private$con)
+		    # 2da verificación:
+		    # Por diferentes motivos, como actualizar datos históricos o despla-
+		    # zamientos realizados sobre los datos al ser recibidos, puede ocurrir
+		    # que se actualicen datos que ya fueron verificados por el control de
+		    # dcalidad. En estos casos, además de cambiar el estado en la tabla
+		    # estacion_registro_diario, es necesario borrar registros de las tablas
+		    # que almacenan los resultados de estos controles de calidad, de manera
+		    # que los controles de calidad se puedan volver a ejecutar sin errores.
+		    tablas <- c(
+		      "estacion_variable_estado",
+		      "estacion_variable_test")
+		    for (tabla in tablas) {
+		      hay_registros_por_borrar <- self$executeRawSelectStatement(
+		        conn = dbConn,
+		        query = paste0(
+		          "SELECT EXISTS (",
+		          "       SELECT 1",
+		          "         FROM estacion_registro_diario r",
+		          "        WHERE r.omm_id = ", omm_id,
+		          "          AND EXISTS (",
+		          "              SELECT 1",
+		          "                FROM ", tabla, " t",
+		          "               WHERE t.omm_id = r.omm_id",
+		          "                 AND t.fecha = r.fecha",
+		          "                )",
+		          "          AND r.estado = 'P'::estado_registro",
+		          "  );")) %>% as.logical()
+		      if (hay_registros_por_borrar) {
+		        self$executeRawStatement(
+		          conn = dbConn,
+		          query = paste0(
+		            "DELETE ",
+		            "  FROM ", tabla, " t",
+		            " WHERE t.omm_id = ", omm_id,
+		            "   AND EXISTS (",
+		            "       SELECT 1",
+		            "         FROM estacion_registro_diario r",
+		            "        WHERE r.omm_id = t.omm_id",
+		            "          AND r.fecha = t.fecha",
+		            "          AND r.estado = 'P'::estado_registro",
+		            "         );"))
+		      }
+		    }
+		    
+		    # Finalizar transaccion
+		    DBI::dbCommit(dbConn)
+		    
+		    # Liberar conexión
+		    self$releaseConnection(dbConn)
+		    
 		  }, error = function(e) {
-		    # Error en la transaccion. Hacer rollback y luego mostrar el error.
-		    DBI::dbRollback(conn = private$con)
+		    
+		    # Error en la transaccion. Hacer rollback.
+		    DBI::dbRollback(conn = dbConn)
+		    
+		    # Liberar conexión
+		    self$releaseConnection(dbConn)
+		     
+		    # Mostrar el error.
 		    stop(e)
+		    
 		  })
 		},
 		
@@ -171,7 +407,7 @@ RegistroDiarioFacade <- R6Class("RegistroDiarioFacade",
 		    dplyr::distinct(fecha) %>%
 		    dplyr::arrange(fecha) %>%
 		    dplyr::pull(fecha)
-		  variables <- dplyr::tbl(src = private$con, dbplyr::in_schema('public', 'variable')) %>%
+		  variables <- dplyr::tbl(src = private$conn, dbplyr::in_schema('public', 'variable')) %>%
 		    dplyr::arrange(orden_columna) %>%
 		    dplyr::collect() %>%
 		    dplyr::pull(id)
@@ -209,19 +445,30 @@ RegistroDiarioFacade <- R6Class("RegistroDiarioFacade",
 		  
 		  # iv. Ya se tiene toda la informacion necesaria preparada para la actualizacion
 		  #     Se inicia una transaccion y se realizan las operaciones en un bloque tryCatch
-		  DBI::dbBegin(conn = private$con)
+		  
+		  # Obtener conexión a la DB
+		  dbConn <- self$getConnection()
+		  
+		  # Iniciar transaccion
+		  DBI::dbBegin(dbConn)
 		  
 		  tryCatch({
 		    # v. Insertar datos de estaciones_variable_estado
 		    if (nrow(estacion.variable.estado) > 0) {
-		    DBI::dbWriteTable(conn = private$con, name = "estacion_variable_estado", 
-		                      value = estacion.variable.estado, append = TRUE, row.names = FALSE)
+		      DBI::dbWriteTable(
+		        conn = dbConn,
+		        name = "estacion_variable_estado",
+		        value = estacion.variable.estado,
+		        append = TRUE, row.names = FALSE)
 		    }
 		    
 		    # vi. Insertar datos de estaciones_variable_test
 		    if (nrow(estacion.variable.test) > 0) {
-		      DBI::dbWriteTable(conn = private$con, name = "estacion_variable_test", 
-		                        value = estacion.variable.test, append = TRUE, row.names = FALSE)
+		      DBI::dbWriteTable(
+		        conn = dbConn,
+		        name = "estacion_variable_test",
+		        value = estacion.variable.test,
+		        append = TRUE, row.names = FALSE)
 		    }
 		    
 		    # vii. Actualizar estados de registros diarios
@@ -229,8 +476,10 @@ RegistroDiarioFacade <- R6Class("RegistroDiarioFacade",
 		      omm_id <- estacion.registro.diario.estado[i, "omm_id"]
 		      fecha  <- estacion.registro.diario.estado[i, "fecha"]
 		      estado <- estacion.registro.diario.estado[i, "estado"]
-		      self$executeStatement(query = "UPDATE estacion_registro_diario SET estado = $1 WHERE omm_id = $2 and fecha = $3",
-		                            parameters = list(estado, omm_id, fecha))  
+		      self$executeRawStatement(
+		        conn = dbConn,
+		        query = "UPDATE estacion_registro_diario SET estado = $1 WHERE omm_id = $2 and fecha = $3",
+		        parameters = list(estado, omm_id, fecha))
 		    }
 		    
 		    # viii. Borrar valores no corregibles
@@ -238,19 +487,113 @@ RegistroDiarioFacade <- R6Class("RegistroDiarioFacade",
 		    #   omm_id      <- estacion.registro.diario.faltantes[i, "omm_id"]
 		    #   fecha       <- estacion.registro.diario.faltantes[i, "fecha"]
 		    #   variable_id <- estacion.registro.diario.faltantes[i, "variable_id"]
-		    #   self$executeStatement(query = paste0("UPDATE estacion_registro_diario SET ", variable_id, " = $1 where omm_id = $2 and fecha = $3"),
-		    #                         parameters = list(NA, omm_id, fecha)) 
+		    #   self$executeRawStatement(
+		    #     conn = dbConn,
+		    #     query = paste0("UPDATE estacion_registro_diario SET ", variable_id, " = $1 WHERE omm_id = $2 AND fecha = $3"),
+		    #     parameters = list(NA, omm_id, fecha)) 
 		    # }
 		    # OBS: por indicación de Maru Skansi (mms@smn.gob.ar) y Hernan Veiga (hernan.veiga@smn.gob.ar)
 		    #      ya no se reemplazan por NA los valores de las variables con estado N (no corregibles)
+	
+		    # ix. Iniciar verificaciones.
+		    #    1- Primera verificación:
+		    #       - No deben existir registros no pendientes luego del
+		    #         primer registro pendiente de la estación!
+		    #    2- Segunda verificación (SI DE CUMPLE LA PRIMERA):
+		    #       - Si algún registro ya verificado es actualizado (quedando
+		    #         nuevamente como pendiente), entonces es necesario borrar
+		    #         las entradas correspondientes en las tablas:
+		    #         estacion_variable_estado y estacion_variable_test.
+		    #         O en caso de no hacerlo, hacer un rollback.
 		    
-		    # ix. Finalizar transaccion
-		    DBI::dbCommit(conn = private$con)
+		    # 1era verificación:
+		    # Verificar que los registros pendientes sean contínuos. El control
+		    # de calidad falla para aquellos registros con estado igual a P que
+		    # estén entre registros con estado distinto de P.
+		    hay_pendientes_no_continuos <- self$executeRawSelectStatement(
+		      conn = dbConn,
+		      query = paste0(
+		        "SELECT EXISTS (",
+		        "       SELECT 1",
+		        "         FROM estacion_registro_diario r",
+		        "        WHERE r.omm_id = ", omm_id,
+		        "          AND r.fecha > (",
+		        "              SELECT MIN(fecha)",
+		        "                FROM estacion_registro_diario",
+		        "               WHERE omm_id = r.omm_id",
+		        "                 AND estado = 'P'::estado_registro",
+		        "                )",
+		        "          AND r.estado <> 'P'::estado_registro",
+		        "  );")) %>% as.logical()
+		    if (hay_pendientes_no_continuos) {
+		      error_message = paste0(
+		        "Se detectaron registros pandientes no consecutivos",
+		        " para la estacion ", omm_id)
+		      stop(error_message, call. = FALSE)
+		    }
+		    
+		    # 2da verificación:
+		    # Por diferentes motivos, como actualizar datos históricos o despla-
+		    # zamientos realizados sobre los datos al ser recibidos, puede ocurrir
+		    # que se actualicen datos que ya fueron verificados por el control de
+		    # dcalidad. En estos casos, además de cambiar el estado en la tabla
+		    # estacion_registro_diario, es necesario borrar registros de las tablas
+		    # que almacenan los resultados de estos controles de calidad, de manera
+		    # que los controles de calidad se puedan volver a ejecutar sin errores.
+		    tablas <- c(
+		      "estacion_variable_estado",
+		      "estacion_variable_test")
+		    for (tabla in tablas) {
+		      hay_registros_por_borrar <- self$executeRawSelectStatement(
+		        conn = dbConn,
+		        query = paste0(
+		          "SELECT EXISTS (",
+		          "       SELECT 1",
+		          "         FROM estacion_registro_diario r",
+		          "        WHERE r.omm_id = ", omm_id,
+		          "          AND EXISTS (",
+		          "              SELECT 1",
+		          "                FROM ", tabla, " t",
+		          "               WHERE t.omm_id = r.omm_id",
+		          "                 AND t.fecha = r.fecha",
+		          "                )",
+		          "          AND r.estado = 'P'::estado_registro",
+		          "  );")) %>% as.logical()
+		      if (hay_registros_por_borrar) {
+		        self$executeRawStatement(
+		          conn = dbConn,
+		          query = paste0(
+		            "DELETE ",
+		            "  FROM ", tabla, " t",
+		            " WHERE t.omm_id = ", omm_id,
+		            "   AND EXISTS (",
+		            "       SELECT 1",
+		            "         FROM estacion_registro_diario r",
+		            "        WHERE r.omm_id = t.omm_id",
+		            "          AND r.fecha = t.fecha",
+		            "          AND r.estado = 'P'::estado_registro",
+		            "         );"))
+		      }
+		    }
+		    
+		    # Finalizar transaccion
+		    DBI::dbCommit(dbConn)
+		    
+		    # Liberar conexión
+		    self$releaseConnection(dbConn)
+		    
 		    
 		  }, error = function(e) {
-		    # Error en la transaccion. Hacer rollback y luego mostrar el error.
-		    DBI::dbRollback(conn = private$con)
+		    
+		    # Error en la transaccion. Hacer rollback.
+		    DBI::dbRollback(conn = dbConn)
+		    
+		    # Liberar conexión
+		    self$releaseConnection(dbConn)
+		     
+		    # Mostrar el error.
 		    stop(e)
+		    
 		  })
 		},
 		

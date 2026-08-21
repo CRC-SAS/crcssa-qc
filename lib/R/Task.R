@@ -2,12 +2,14 @@ require(R6)
 require(iterators)
 require(utils)
 require(purrr)
-require(snow)
-require(doSNOW)
 require(foreach)
 require(DBI)
 require(RPostgres)
 require(R.utils)
+require(pool)
+require(snow)
+require(doSNOW)
+
 
 Task <- R6Class("Task",
   private = list(
@@ -24,16 +26,19 @@ Task <- R6Class("Task",
     log.warnings  = NULL
   ),
   public = list(
-    initialize = function(parent.script,func.name, db.config = NULL, packages = NULL,
-                          facades = NULL, timeout.value = NULL, log.warnings = FALSE) {
+    initialize = function(parent.script, func.name, db.config = NULL,
+                          packages = NULL, facades = NULL,
+                          timeout.value = NULL, log.warnings = FALSE) {
       if (is.null(parent.script) || (class(parent.script)[1] != "Script")) {
         stop("Script padre invalido")
       }
       if (is.null(func.name) || (class(func.name)[1] != "character")) {
         stop("Nombre de funcion invalida")
       }
-      if ((is.null(facades) && ! is.null(db.config)) || (! is.null(facades) && is.null(db.config))) {
-        stop("Para especificar facades, debe ingresar los datos de acceso a la base de datos")
+      if ((is.null(facades) && ! is.null(db.config))
+          || (! is.null(facades) && is.null(db.config))) {
+        stop(paste0("Para especificar facades, debe ingresar los ",
+                    "datos de acceso a la base de datos"))
       }
 
       private$parent.script <- parent.script
@@ -84,41 +89,42 @@ Task <- R6Class("Task",
     },
 
     run = function(number.of.processes, input.values, ...) {
-      # 1. Crear progress bar y convertir valores de input a iterator en caso de ser un data.frame
-      number.of.values <- NULL
-      if ("data.frame" %in% class(input.values)) {
-        number.of.values <- nrow(input.values)
-        input.values     <- iterators::iter(obj = input.values, by = 'row')
-      } else if (is.vector(input.values) || is.list(input.values)) {
-        number.of.values <- length(input.values)
-      } else {
+      
+      # Capturar argumentos (...)
+      task.params <- list(...)
+
+      # Verificar tipos válidos para input.values
+      if (!inherits(input.values, "data.frame")
+          && !is.vector(input.values) && !is.list(input.values)) {
         stop("La variable input.values debe ser un data.frame, lista o vector")
       }
-      progressBar <- utils::txtProgressBar(max = number.of.values, style = 3)
-      progressBarFunction <- function(n) {
-        setTxtProgressBar(progressBar, n)
-      }
-      snowOptions <- list(progress = progressBarFunction)
 
-      # 2. Extraer funciones del global environment
+      # Calcular número total de datos de entrada
+      number.of.input.values <- length(input.values)
+      if (inherits(input.values, "data.frame")) {
+        number.of.input.values <- nrow(input.values)
+      }
+
+      # Extraer funciones del global environment
       functions <- purrr::keep(
-        .x = base::ls(envir = base::globalenv()),
+        .x = ls(envir = globalenv()),
         .p = function(obj.name) {
-          obj <- base::get(obj.name, envir = base::globalenv())
-          return ("function" %in% class(obj))
+          obj <- get(obj.name, envir = globalenv())
+          return (inherits(obj, "function"))
         }
       )
 
-      # 3. Crear cluster
+      # Crear cluster
       output.file <- paste0(private$parent.script$getRunDir(), "/",
                             private$parent.script$getName(), "-",
                             private$func.name, ".out")
       cluster  <- snow::makeCluster(type = "SOCK",
-                                    spec = rep('localhost', length.out = number.of.processes),
+                                    spec = rep('localhost',
+                                      length.out = number.of.processes),
                                     outfile = output.file)
-      doSNOW::registerDoSNOW(cluster)  # register cluster as backend for the %dopar% function
-      
-      # x. Configuración del logger (para que no se solapen las salidas al log)
+      doSNOW::registerDoSNOW(cluster)  # reg cluster as backend for %dopar%
+
+      # Configuración del logger (para que no se solapen las salidas al log)
       log.file <- paste0(private$parent.script$getRunDir(), "/", 
                          private$parent.script$getName(), "-",
                          private$func.name, ".log")
@@ -141,95 +147,242 @@ Task <- R6Class("Task",
       foreach::foreach(input.value=rep(log.file, number.of.processes),
                        .packages='futile.logger') %dopar% loginit(input.value)
 
-      # 4. Ejecutar procesamiento paralelo e informar resultados
+      # Crear un logger exclusivo para informar el avance
+      futile.logger::flog.threshold(
+        futile.logger::INFO, name = "progress.logger")
+      futile.logger::flog.appender(
+        futile.logger::appender.console(), name = "progress.logger")
+      futile.logger::flog.layout(
+        futile.logger::layout.format('[~l] [~t] ~m'), name = "progress.logger")
+
+      # Crear función de progreso textual
+      progressBarFunction <- function(n) {
+        futile.logger::flog.info(
+            msg = sprintf(
+              "-- Iteración %d de un total de %d",
+                  n, number.of.input.values),
+            name = "progress.logger")
+      }
+
+      # Tomar tiempo de inicio de la ejecución
       private$start.time <- Sys.time()
-      facades            <- private$facades
-      rvs <- foreach::foreach(input.value = input.values, .packages = private$packages,
-                              .options.snow = snowOptions, .errorhandling = 'pass',
-                              .export = functions, .verbose = FALSE) %dopar% {
-        params    <- list(...)
-        child.con <- NULL
-        tryCatch({
-          # i. Crear conexion a base de datos y hacer setConnection en facades
-          if (! is.null(facades)) {
-            Sys.setenv(TZ = "UTC")
-            child.con <- DBI::dbConnect(drv = RPostgres::Postgres(),
-                                        dbname = private$db.config$name,
-                                        user = private$db.config$user,
-                                        password = private$db.config$pass,
-                                        host = private$db.config$host,
-                                        port = private$db.config$port)
-            DBI::dbExecute(child.con, "SET TIME ZONE 'UTC'")
 
-            for (facade.name in names(facades)) {
-              a.facade <- facades[[facade.name]]
-              a.facade$setConnection(child.con)
-              params[[facade.name]] <- a.facade
-            }
+      # Ejecutar procesamiento paralelo e informar resultados
+      parallel.results <- foreach::foreach(
+        i = seq_len(number.of.input.values),
+          .packages = private$packages,
+          .errorhandling = 'pass',
+          .options.snow = list(
+            progress = progressBarFunction),
+          .export = functions,
+          .verbose = FALSE) %dopar% {
+
+        # Agrupar tareas en una función
+        workerTask <- function() {
+
+          # Extraer el elemento correspondiente a la iteración
+          input.value <- NULL
+          if (inherits(input.values, "data.frame")) {
+            input.value <- input.values[i, , drop = FALSE]
+          } else {
+            input.value <- input.values[[i]]
           }
 
-          # ii. Agregar parametros default
-          params$script      <- private$parent.script
-          params$input.value <- input.value
+          # Conexión a la BD
+          child.conn <- NULL
 
-          # iii. Ejecutar codigo
-          return.value <<- NULL
-          warnings.obj <<- NULL
+          # Resultado de ejecutar la tarea con purrr::quietly
+          task.result <- list(
+            result   = NULL,
+            output = NULL,
+            messages = NULL,
+            warnings = NULL
+          )  # ver: https://purrr.tidyverse.org/reference/quietly.html
 
-          base::withCallingHandlers({
+          tryCatch({
+
+            # Definir si se debe usar un pool de conexiones o no
+            a.connection.pool.must.be.used <- FALSE
+            if (!is.null(private$db.config$pool) && private$db.config$pool)
+              a.connection.pool.must.be.used <- TRUE
+
+            # Crear conexion a base de datos y hacer setConnection en facades
+            if (! is.null(private$facades)) {
+              Sys.setenv(TZ = "UTC")
+              if (a.connection.pool.must.be.used) {
+                child.conn <- pool::dbPool(
+                  drv = RPostgres::Postgres(),
+                  dbname = private$db.config$name,
+                  user = private$db.config$user,
+                  password = private$db.config$pass,
+                  host = private$db.config$host,
+                  port = private$db.config$port,
+                  # Pool-specific settings:
+                  idleTimeout = 1800000  # Closes connections idle after 30 min
+                )
+              } else {
+                child.conn <- DBI::dbConnect(
+                  drv = RPostgres::Postgres(),
+                  dbname = private$db.config$name,
+                  user = private$db.config$user,
+                  password = private$db.config$pass,
+                  host = private$db.config$host,
+                  port = private$db.config$port
+                )
+              }
+              DBI::dbExecute(child.conn, "SET TIME ZONE 'UTC'")
+              # Hacer setConnection en facades
+              for (facade.name in names(private$facades)) {
+                a.facade <- private$facades[[facade.name]]
+                a.facade$setConnection(child.conn)
+                task.params[[facade.name]] <- a.facade
+              }
+            }
+
+            # Agregar parametros default
+            task.params$script      <- private$parent.script
+            task.params$input.value <- input.value
+
+            # Resolver el nombre de la función a una función real
+            task.fn <- get(private$func.name)
+
+            # Wrap the function to capture side-effects
+            # See: https://purrr.tidyverse.org/reference/quietly.html
+            wrapped.fn <- purrr::quietly(task.fn)
+
+            # Ejecutar función
             if (! is.null(private$timeout.value)) {
-              return.value <<- R.utils::withTimeout( {
-                base::do.call(what = private$func.name, args = params, quote = TRUE)
-              }, timeout = private$timeout.value, onTimeout = "warning")
+              # Ejecutar la función con un timeout
+              task.result <- R.utils::withTimeout(
+                {
+                  rlang::exec(wrapped.fn, !!!task.params)
+                },
+                timeout = private$timeout.value,
+                # El timeout debe considerarse un error. Antes
+                # se consideraba como un warnings, pero no es
+                # el enfoque correcto. El timeout indica que
+                # la tarea no se pudo ejecutar de manera exitosa,
+                # y el problema debe ser reportado.
+                onTimeout = "error")  # El timeout debe ser un error
             } else {
-              return.value <<- base::do.call(what = private$func.name, args = params, quote = TRUE)
+              # Ejecutar la función sin un timeout
+              task.result <- rlang::exec(wrapped.fn, !!!task.params)
             }
-          }, warning = function(w) {
+
+            # Procesar warnings
             if (private$log.warnings) {
-              private$parent.script$warn(paste0("Warning procesando objeto ", base::toString(input.value[1:2])))  
-              private$parent.script$warn(paste0("- MESSAGE: ", w$message))
-              private$parent.script$warn(paste0("- CALL: ", private$func.name, "(), ", w$call[1], "()"))
-              warnings.obj <<- base::append(warnings.obj, w$message)
+              fn_warnings <- na.omit(task.result$warnings)
+              if (length(fn_warnings) > 0) {
+                private$parent.script$warn(paste0(
+                  "Warning procesando objeto ", toString(input.value[1:2])))
+                for (w in fn_warnings) {
+                  private$parent.script$warn(paste0(
+                    "- MESSAGE: ", toString(w))) }
+                private$parent.script$warn(paste0(
+                  "- CALL: ", private$func.name, "()"))
+              }
             }
-          })
 
-          # iv. Devolver resultado
-          return (list(input.value = input.value, output.value = return.value, error = NULL, warnings = warnings.obj))
+            # Retornar el resultado final
+            return (list(
+              input.value = input.value,
+              output.value = task.result$result,
+              error = NULL,
+              warnings = task.result$warnings))
 
-        }, error = function(e) {
-          e <- base::gsub("\r?\n|\r", " ", e)
-          m <- paste0("Error procesando para objeto ", base::toString(input.value[1:2]), ". Error: ", e)
-          private$parent.script$error(m, abort.execution = FALSE)
-          return (list(input.value = input.value, output.value = NULL, error = as.character(e), warnings = warnings.obj))
-        }, finally = {
-          if (! is.null(child.con)) {
-            DBI::dbDisconnect(child.con)
-          }
-        })
-      
-      } # fin foreach
-      foreach::registerDoSEQ()  # unregister cluster as backend for the %dopar% function
+          }, error = function(err) {
+
+            # Definir mensaje introductorio
+            intro <- paste0(
+              "Error procesando objeto ", toString(input.value[1:2]))
+
+            # Preprocesar error
+            err_msg <- gsub(
+              "\r?\n|\r", " ", toString(err$message))
+
+            # Obtener el nivel de log actualmente activo
+            current_threshold <- private$parent.script$getLogLevel()
+
+            # Si estamos en modo DEBUG o más detallado (TRACE)
+            if (current_threshold >= futile.logger::DEBUG) {
+
+              # Obtner información sobre la llamada
+              call_info <- ifelse(
+                test = !is.null(err$call),
+                yes = paste(deparse(err$call), collapse = " "),
+                no = "N/A")
+
+              # Formato detallado para DEBUG:
+              #   intro + mensaje + función que falló + call/trace
+              err_msg <- paste0(intro,
+                " | Detalle técnico: '", err_msg, "'",
+                " | Llamada: ", call_info)
+
+              # Agregar traza completa, cuando esté disponible
+              if (!is.null(err$trace)) {
+                err_trace <- utils::capture.output(print(err$trace))
+                err_msg   <- paste0(err_msg,
+                  "Stack Trace:\n", paste(err_trace, collapse = '\n'))
+              }
+
+              # Reportar el error en el log
+              private$parent.script$error(
+                mensaje = err_msg, abort.execution = FALSE)
+
+            } else {
+
+              # Formato detallado:
+              #   intro + mensaje
+              err_msg <- paste0(intro, ": ", err_msg)
+
+              # Reportar el error en el log
+              private$parent.script$error(
+                mensaje = err_msg, abort.execution = FALSE)
+
+            }
+
+            # Retornar información sobre el error
+            return (list(
+              input.value = input.value,
+              output.value = NULL,
+              error = err,
+              warnings = NULL)) # En caso de error nunca hay warnings!
+
+          }, finally = {  # Esta sección se ejecuta siempre sí o sí.
+
+            # Desconectar la base de datos.
+            if (inherits(child.conn, "Pool"))
+              pool::poolClose(child.conn)
+            if (inherits(child.conn, "DBIConnection"))
+              DBI::dbDisconnect(child.conn)
+
+          })  # fin tryCatch
+        }
+
+        # Ejecutar workerTask
+        workerTask()
+
+      }  # fin foreach
+
+      # Desconectar el cluster
+      foreach::registerDoSEQ()  # unregister cluster as backend for %dopar%
       snow::stopCluster(cluster)  # close/stop cluster
-      private$end.time <- Sys.time()
-      
-      close(progressBar) # se finaliza/cierra la barra de progreso
 
-      # 5. Separar resultados de errores y warnings. Guardar errores y warnings. Devolver resultados.
-      results <- purrr::keep(
-        .x = rvs,
-        .p = function(x) { return (is.null(x$error)) }
-      ) %>% purrr::map(
-        .f = function(x) { return (x$output.value) }
-      )
-      private$errors <- purrr::keep(
-        .x = rvs,
-        .p = function(x) { return (! is.null(x$error)) }
-      )
-      private$warnings <- purrr::keep(
-        .x = rvs,
-        .p = function(x) { return (! is.null(x$warnings)) }
-      )
-      
+      # Tomar tiempo de fin de la ejecución
+      private$end.time <- Sys.time()
+
+      # Separar resultados de errores y warnings
+      results <- parallel.results %>% 
+        purrr::keep(~ is.null(.x$error)) %>%
+        purrr::map(~ .x$output.value)
+
+      private$errors <- parallel.results %>%
+        purrr::keep(~ !is.null(.x$error))
+
+      private$warnings <- parallel.results %>%
+        purrr::keep(~ !is.null(.x$warnings))
+
+      # Retornar resultados.
       return (results)
     }
   )
