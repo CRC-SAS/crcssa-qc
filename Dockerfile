@@ -442,12 +442,13 @@ RUN (cat ${QCD_HOME}/crontab.conf) | crontab -
 
 # Create standard directories used for specific types of user-specific
 # data, as defined by the XDG Base Directory Specification. This is
-# mandatory to avoid issues when running "docker run --user uid:gid".
+# mandatory to avoid permission issues when running the image with the
+# --user parameter. E.g.: "podman/docker run --user uid:gid".
 # OBS: don't forget to add --env HOME=/home when running the container.
 RUN mkdir -p /home/.local/share && \
     mkdir -p /home/.cache && \
     mkdir -p /home/.config
-# Set permissions, for when "docker run --user uid:gid" is used
+# Set permissions accordingly. Without a+rwx, --user will fail.
 RUN chmod -R a+rwx /home/.local /home/.cache /home/.config
 
 # Add Tini (https://github.com/krallin/tini#using-tini)
@@ -459,7 +460,7 @@ CMD [ "cron", "-fL", "15" ]
 
 # Configurar verificación de la salud del contenedor
 HEALTHCHECK --interval=3s --timeout=3s --retries=3 \
-    CMD bash /opt/utils/check-healthy
+    CMD ["bash", "/opt/utils/check-healthy"]
 
 # Set work directory
 WORKDIR ${QCD_HOME}
