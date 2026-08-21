@@ -23,6 +23,9 @@ ARG QCD_HOME="/opt/crcssa-qc"
 ARG CONFIG_QC="configuracion_control_calidad_convencionales.yml"
 ARG CONFIG_AP="configuracion_estadisticas_anomalias_predicciones_espaciales.yml"
 
+# Set Git Commit HASH
+ARG GIT_COMMIT_HASH="unspecified"
+
 
 
 #################################
@@ -247,6 +250,7 @@ RUN apt-get --quiet --assume-yes update && \
 ARG QCD_HOME
 ARG CONFIG_QC
 ARG CONFIG_AP
+ARG GIT_COMMIT_HASH
 
 # Create work directory
 RUN mkdir -p ${QCD_HOME}
@@ -295,14 +299,8 @@ RUN sed -i "s|\${db.name}    |\${DB_NAME} |g" ${QCD_HOME}/${CONFIG_AP} \
  && sed -i "s|\${db.port}    |\${DB_PORT} |g" ${QCD_HOME}/${CONFIG_AP}
 RUN sed -i "s|\${max_procesos}|\${MAX_PROCESOS}|g" ${QCD_HOME}/${CONFIG_AP}
 
-# Save Git commit hash of this build into ${QCD_HOME}/repo_version.
-# https://github.com/docker/hub-feedback/issues/600#issuecomment-475941394
-# https://docs.docker.com/build/building/context/#keep-git-directory
-COPY ./.git /tmp/git
-RUN export head=$(cat /tmp/git/HEAD | cut -d' ' -f2) && \
-    if echo "${head}" | grep -q "refs/heads"; then \
-    export hash=$(cat /tmp/git/${head}); else export hash=${head}; fi && \
-    echo "${hash}" > ${QCD_HOME}/repo_version && rm -rf /tmp/git
+# Save Git Commit HASH of this build into ${QCD_HOME}/repo_version.
+RUN echo "${GIT_COMMIT_HASH}" > ${QCD_HOME}/repo_version
 
 # Set minimum required permissions for files and folders
 RUN find ${QCD_HOME} -type f -exec chmod -R u=rw,g=r,o=r -- {} + && \
@@ -310,6 +308,10 @@ RUN find ${QCD_HOME} -type f -exec chmod -R u=rw,g=r,o=r -- {} + && \
 
 # Add more permissions to configuration files
 RUN chmod a+w ${QCD_HOME}/${CONFIG_QC} ${QCD_HOME}/${CONFIG_AP}
+
+# Embed Git Commit HASH as an ENV variable and a LABEL (for runtime access)
+ENV GIT_COMMIT_HASH=${GIT_COMMIT_HASH}
+LABEL org.opencontainers.image.revision=${GIT_COMMIT_HASH}
 
 
 
@@ -421,6 +423,16 @@ ENV DB_NAME=
 
 # Declare optional environment variables
 ENV REDIS_HOST=localhost
+
+# Add some useful labels
+LABEL org.opencontainers.image.authors="danielbonhaure@gmail.com"
+LABEL org.opencontainers.image.url="https://github.com/CRC-SAS/crcssa-qc"
+LABEL org.opencontainers.image.source="https://github.com/CRC-SAS/crcssa-qc.git"
+LABEL org.opencontainers.image.vendor="CRC-SAS (https://www.crc-sas.org/)"
+LABEL org.opencontainers.image.title="CRC-SSA Quality Controls"
+LABEL org.opencontainers.image.description="This image contains the \
+quality controls performed by the CRC-SSA on the daily meteorological \
+data it receives from its member countries."
 
 
 
