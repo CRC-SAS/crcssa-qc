@@ -97,30 +97,19 @@ source(paste0(config$dir$base, "lib/", "funciones_tests_CEV.R"), echo = FALSE)
 source(paste0(config$dir$base, "lib/", "funciones_tests_CES.R"), echo = FALSE)
 source(paste0(config$dir$base, "lib/", "funciones_tests.R"), echo = FALSE)
 
-# c. Chequear que no este corriendo el script de actualizacion.
-#    Si esta corriendo, la ejecucion debe cancelarse.
-dependencias <- c(
-  "ActualizadorDatosEstacionesConvencionales", 
-  "ActualizadorDatosEstacionesConvencionalesINMET", 
-  "ActualizadorDatosEstacionesConvencionalesINIA")
-if (fs::dir_exists(config$dir$actualizacion$run)) {
-  for (dep in dependencias) {
-    script.actualizacion <- Script$new(
-      run.dir = config$dir$actualizacion$run, name = dep)
-    script.actualizacion$assertNotRunning()
-    rm(script.actualizacion)
-  }
-} else {
-  stop("No se encontró la carpeta ", config$dir$actualizacion$run, ". No se pudo ",
-       "determinar si los scripts de actualización están corriendo o no!! Este script ",
-       "no puede ejecutarse si los scripts de actualización están corriendo!!.")
+# c. Chequear que no esten corriendo las dependencias.
+#    Si alguna esta corriendo, la ejecucion debe cancelarse.
+for (dep in config$script$dependencies) {
+  script.dependencia <- Script$new(
+    name = dep$name)
+  script.dependencia$assertNotRunning()
+  rm(script.dependencia)
 }
-  
+
 # d. Iniciar script y obtener fecha de ejecucion
-script <- Script$new(run.dir = config$dir$run,
-                     name = "ControlCalidadDatosDiarios",
-                     create.appender = TRUE)
-script$assertNotRunning()
+script <- Script$new(
+  name = config$script$name,
+  create.appender = TRUE)
 script$start()
 # ------------------------------------------------------------------------------
 
@@ -141,7 +130,7 @@ DBI::dbExecute(con, "SET TIME ZONE 'UTC'")
 estacion.facade <- EstacionFacade$new(con)
 
 # c. Buscar estaciones
-script$info("Buscando estaciones convencionales para controlar la calidad de sus datos")
+script$info("Buscando estaciones para controlar la calidad de sus datos")
 estaciones <- estacion.facade$buscar() %>% 
   dplyr::filter(pais_id != "AQ", pais_id %in% config$params$paises.a.considerar)
 
@@ -197,6 +186,7 @@ if (length(task.control.calidad.errors) > 0) {
                          error.obj$error),
                  abort.execution = FALSE)
   }
+  DBI::dbDisconnect(con)
   script$error("Finalizando script de forma ANORMAL")
 } else {
   script$info("No han ocurrido errores durante la ejecución de los controles de calidad!")

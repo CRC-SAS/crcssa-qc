@@ -26,17 +26,23 @@ Task <- R6Class("Task",
     log.warnings  = NULL
   ),
   public = list(
-    initialize = function(parent.script, func.name, db.config = NULL,
-                          packages = NULL, facades = NULL,
-                          timeout.value = NULL, log.warnings = FALSE) {
+    initialize = function(
+      parent.script,
+      func.name,
+      db.config = NULL,
+      packages = NULL,
+      facades = NULL,
+      timeout.value = NULL,
+      log.warnings = FALSE
+    ) {
+
       if (is.null(parent.script) || (class(parent.script)[1] != "Script")) {
         stop("Script padre invalido")
       }
       if (is.null(func.name) || (class(func.name)[1] != "character")) {
         stop("Nombre de funcion invalida")
       }
-      if ((is.null(facades) && ! is.null(db.config))
-          || (! is.null(facades) && is.null(db.config))) {
+      if (! is.null(facades) && is.null(db.config)) {
         stop(paste0("Para especificar facades, debe ingresar los ",
                     "datos de acceso a la base de datos"))
       }
@@ -106,16 +112,14 @@ Task <- R6Class("Task",
       }
 
       # Extraer funciones del global environment
-      functions <- purrr::keep(
-        .x = ls(envir = globalenv()),
-        .p = function(obj.name) {
-          obj <- get(obj.name, envir = globalenv())
-          return (inherits(obj, "function"))
-        }
-      )
+      functions <- names(purrr::keep(
+        .x = base::mget(
+          ls(envir = globalenv()), envir = globalenv()),
+        .p = base::is.function
+      ))
 
       # Crear cluster
-      output.file <- paste0(private$parent.script$getRunDir(), "/",
+      output.file <- paste0(private$parent.script$getLogDir(), "/",
                             private$parent.script$getName(), "-",
                             private$func.name, ".out")
       cluster  <- snow::makeCluster(type = "SOCK",
@@ -125,9 +129,10 @@ Task <- R6Class("Task",
       doSNOW::registerDoSNOW(cluster)  # reg cluster as backend for %dopar%
 
       # Configuración del logger (para que no se solapen las salidas al log)
-      log.file <- paste0(private$parent.script$getRunDir(), "/", 
+      log.file <- paste0(private$parent.script$getLogDir(), "/", 
                          private$parent.script$getName(), "-",
                          private$func.name, ".log")
+      cat("", file = log.file)  # truncar pre-existentes
       loginit <- function(log_file) {
         log.level <- futile.logger::INFO
         if ( Sys.getenv(x = "LOG_LEVEL", unset = "") != "" ) {
@@ -218,7 +223,10 @@ Task <- R6Class("Task",
                   host = private$db.config$host,
                   port = private$db.config$port,
                   # Pool-specific settings:
-                  idleTimeout = 1800000  # Closes connections idle after 30 min
+                  minSize = 1,  # Min number of connections in the pool
+                  maxSize = number.of.processes,  # Max number of connections in the pool
+                  idleTimeout = 60,  # Closes connections idle after 60 seconds
+                  validationInterval = 0  # Validates connections on every checkout
                 )
               } else {
                 child.conn <- DBI::dbConnect(
@@ -244,7 +252,10 @@ Task <- R6Class("Task",
             task.params$input.value <- input.value
 
             # Resolver el nombre de la función a una función real
-            task.fn <- get(private$func.name)
+            # Se indica el paquete porque sino puede terminarse una
+            #   función get que pertence a otro paquete! Lo que ya
+            #   pasó con https://CRAN.R-project.org/package=config
+            task.fn <- base::get(private$func.name)
 
             # Wrap the function to capture side-effects
             # See: https://purrr.tidyverse.org/reference/quietly.html
@@ -351,10 +362,16 @@ Task <- R6Class("Task",
           }, finally = {  # Esta sección se ejecuta siempre sí o sí.
 
             # Desconectar la base de datos.
-            if (inherits(child.conn, "Pool"))
+            if (inherits(child.conn, "Pool")) {
+              private$parent.script$info(
+                mensaje = "Cerrando pool de conexiones a base de datos")
               pool::poolClose(child.conn)
-            if (inherits(child.conn, "DBIConnection"))
+            }
+            if (inherits(child.conn, "DBIConnection")) {
+              private$parent.script$info(
+                mensaje = "Cerrando conexión a base de datos")
               DBI::dbDisconnect(child.conn)
+            }
 
           })  # fin tryCatch
         }

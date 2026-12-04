@@ -824,8 +824,8 @@ TestConsistenciaEspacial05 <- function(estacion, registros.pendientes,
   # Si no hay datos de estaciones vecinas, no se puede seguir
   if (nrow(registros.est.vecinas) == 0) {
     futile.logger::flog.warn(glue::glue(
-      "Estación {estacion$nombre} ({estacion$omm_id}), Test de Consistencia"),
-      " Espacial 05 -- No hay datos para estaciones vecinas!!")
+      "Estación {estacion$nombre} ({estacion$omm_id}), Test de Consistencia",
+      " Espacial 05 -- No hay datos para estaciones vecinas!!"))
     return(empty_result)
   }
   
@@ -836,8 +836,8 @@ TestConsistenciaEspacial05 <- function(estacion, registros.pendientes,
   # Si no hay estadisticas, no se puede seguir
   if (nrow(estadisticas) == 0) {
     futile.logger::flog.warn(glue::glue(
-      "Estación {estacion$nombre} ({estacion$omm_id}), Test de Consistencia"),
-      " Espacial 05 -- No hay estadisticas precalculadas para los meses y variables pendientes!!")
+      "Estación {estacion$nombre} ({estacion$omm_id}), Test de Consistencia",
+      " Espacial 05 -- No hay estadisticas precalculadas para los meses y variables pendientes!!"))
     return(empty_result)
   }
   

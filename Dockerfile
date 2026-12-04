@@ -19,9 +19,8 @@ ARG R_VERSION="4.3"
 # Set CRC-SAS QC HOME
 ARG QCD_HOME="/opt/crcssa-qc"
 
-# Set configuration files
-ARG CONFIG_QC="configuracion_control_calidad_convencionales.yml"
-ARG CONFIG_AP="configuracion_estadisticas_anomalias_predicciones_espaciales.yml"
+# Set CRC-SAS QC RUNTIME
+ARG QCD_RUNTIME="/opt/runtime"
 
 # Set Git Commit HASH
 ARG GIT_COMMIT_HASH="unspecified"
@@ -142,7 +141,6 @@ RUN apt-get --quiet --assume-yes update && \
         # to be able to use RPostgreSQL (R)
         libpq-dev \
         # to be able to use httr (R)
-        # to be able to use anomalize (R)
         libcurl4-openssl-dev \
         # to be able to use anomalize (R)
         libssl-dev \
@@ -168,6 +166,13 @@ COPY --from=r_builder /tmp /tmp
 ENV R_LIBS="/usr/local/lib/R/library"
 ENV R_LIBS_USER="/usr/local/lib/R/site-library"
 ENV R_LIBS_SITE="/usr/local/lib/R/site-library"
+
+# Renew ARGs to update labels
+ARG R_VERSION
+
+# Embed base image as an OCI image LABEL (for runtime access)
+LABEL org.opencontainers.image.base.name="\
+docker.io/rocker/r-ver:${R_VERSION}"
 
 
 
@@ -198,21 +203,43 @@ RUN apt-get --quiet --assume-yes update && \
 RUN mkdir -p /opt/utils
 
 # Create script to load environment variables
-RUN printf "#!/bin/bash \n\
-export \$(cat /proc/1/environ | tr '\0' '\n' | xargs -0 -I {} echo \"{}\") \n\
-\n" > /opt/utils/load-envvars
+COPY --chmod=755 <<-'EOF' /opt/utils/load-envvars
+#!/usr/bin/env bash
+while IFS= read -r -d "" assignment || [ -n "${assignment}" ]; do
+    case "${assignment}" in
+        [A-Za-z_]*=*) ;;
+        *) continue ;;
+    esac
+    name="${assignment%%=*}"
+    case "${name}" in
+        *[!A-Za-z0-9_]*) continue ;;
+    esac
+    export "${assignment}"
+done < /proc/1/environ
+EOF
 
 # Create startup/entrypoint script
-RUN printf "#!/bin/bash \n\
-set -e \n\
-\043 https://docs.docker.com/reference/dockerfile/#entrypoint \n\
-exec \"\$@\" \n\
-\n" > /opt/utils/entrypoint
+COPY --chmod=755 <<-'EOF' /opt/utils/entrypoint
+#!/usr/bin/env bash
+set -o errexit -o nounset -o pipefail
+# https://docs.docker.com/reference/dockerfile/#entrypoint
+exec -- "$@"
+EOF
 
 # Create script to check the container's health
-RUN printf "#!/bin/bash \n\
-exit 0 \n\
-\n" > /opt/utils/check-healthy
+COPY --chmod=755 <<-'EOF' /opt/utils/check-healthy
+#!/usr/bin/env bash
+set -o errexit -o nounset -o pipefail
+exit 0
+EOF
+
+# Create script to check if container is idle
+COPY --chmod=755 <<-'EOF' /opt/utils/check-idle
+#!/usr/bin/env bash
+set -o errexit -o nounset -o pipefail
+pgrep -f "python" > /dev/null 2>&1 && exit 1
+exit 0
+EOF
 
 # Set minimal permissions to the utils scripts
 RUN chmod --recursive u=rx,g=rx,o=rx /opt/utils
@@ -248,8 +275,7 @@ RUN apt-get --quiet --assume-yes update && \
 
 # Renew ARGs
 ARG QCD_HOME
-ARG CONFIG_QC
-ARG CONFIG_AP
+ARG QCD_RUNTIME
 ARG GIT_COMMIT_HASH
 
 # Create work directory
@@ -266,52 +292,51 @@ COPY ./parametros_control_calidad_convencionales.yml ${QCD_HOME}
 COPY ./lib ${QCD_HOME}/lib
 COPY ./tests ${QCD_HOME}/tests
 
-# Create folder to save PIDs
-RUN mkdir -p ${QCD_HOME}/run
-
- # Create folders where to check dependencies
-RUN mkdir -p /opt/dependencies/run
-
-# Create folders where to save logs
-RUN mkdir -p /opt/logs
-
-# Setup 01_control_calidad_convencionales.R
-RUN cp ${QCD_HOME}/${CONFIG_QC}.tmpl ${QCD_HOME}/${CONFIG_QC}
-RUN sed -i "s|\${base}/scripts/R/ControlCalidadDatosDiarios|${QCD_HOME}|g" ${QCD_HOME}/${CONFIG_QC} \
- && sed -i "s|\${base}/scripts/R/ActualizacionDatos|/opt/dependencies|g" ${QCD_HOME}/${CONFIG_QC} \
- && sed -i "/lib:/ s|\${base}/|${QCD_HOME}/|g" ${QCD_HOME}/${CONFIG_QC}
-RUN sed -i "s|\${db.name}    |\${DB_NAME} |g" ${QCD_HOME}/${CONFIG_QC} \
- && sed -i "s|\${db.user}    |\${DB_USER} |g" ${QCD_HOME}/${CONFIG_QC} \
- && sed -i "s|\${db.password}|\${DB_PASS} |g" ${QCD_HOME}/${CONFIG_QC} \
- && sed -i "s|\${db.host}    |\${DB_HOST} |g" ${QCD_HOME}/${CONFIG_QC} \
- && sed -i "s|\${db.port}    |\${DB_PORT} |g" ${QCD_HOME}/${CONFIG_QC}
-RUN sed -i "s|\${max_procesos}|\${MAX_PROCESOS}|g" ${QCD_HOME}/${CONFIG_QC}
-
-# Setup 02_estadisticas_anomalias_predicciones_espaciales.R
-RUN cp ${QCD_HOME}/${CONFIG_AP}.tmpl ${QCD_HOME}/${CONFIG_AP}
-RUN sed -i "s|\${base}/scripts/R/ControlCalidadDatosDiarios|${QCD_HOME}|g" ${QCD_HOME}/${CONFIG_AP} \
- && sed -i "s|\${base}/scripts/R/ActualizacionDatos|/opt/dependencies|g" ${QCD_HOME}/${CONFIG_AP} \
- && sed -i "/lib:/ s|\${base}/|${QCD_HOME}/|g" ${QCD_HOME}/${CONFIG_AP}
-RUN sed -i "s|\${db.name}    |\${DB_NAME} |g" ${QCD_HOME}/${CONFIG_AP} \
- && sed -i "s|\${db.user}    |\${DB_USER} |g" ${QCD_HOME}/${CONFIG_AP} \
- && sed -i "s|\${db.password}|\${DB_PASS} |g" ${QCD_HOME}/${CONFIG_AP} \
- && sed -i "s|\${db.host}    |\${DB_HOST} |g" ${QCD_HOME}/${CONFIG_AP} \
- && sed -i "s|\${db.port}    |\${DB_PORT} |g" ${QCD_HOME}/${CONFIG_AP}
-RUN sed -i "s|\${max_procesos}|\${MAX_PROCESOS}|g" ${QCD_HOME}/${CONFIG_AP}
-
-# Save Git Commit HASH of this build into ${QCD_HOME}/repo_version.
-RUN echo "${GIT_COMMIT_HASH}" > ${QCD_HOME}/repo_version
-
 # Set minimum required permissions for files and folders
-RUN find ${QCD_HOME} -type f -exec chmod -R u=rw,g=r,o=r -- {} + && \
-    find ${QCD_HOME} -type d -exec chmod -R u=rwx,g=rx,o=rx -- {} +
+RUN find ${QCD_HOME} -type f -exec chmod u=rw,g=r,o=r -- {} + && \
+    find ${QCD_HOME} -type d -exec chmod u=rwx,g=rx,o=rx -- {} +
 
-# Add more permissions to configuration files
-RUN chmod a+w ${QCD_HOME}/${CONFIG_QC} ${QCD_HOME}/${CONFIG_AP}
+# Renew ARGs
+ARG QCD_RUNTIME
 
-# Embed Git Commit HASH as an ENV variable and a LABEL (for runtime access)
+# Create QCD_RUNTIME folder
+RUN mkdir -p ${QCD_RUNTIME} && \
+    chmod -R u=rwx,g=rwx,o=rwx ${QCD_RUNTIME}
+
+# Renew Git Commit HASH
+ARG GIT_COMMIT_HASH
+
+# Embed Git Commit HASH as an ENV variable (for runtime access)
 ENV GIT_COMMIT_HASH=${GIT_COMMIT_HASH}
+
+# Embed Git Commit HASH as an OCI image LABEL (for runtime access)
 LABEL org.opencontainers.image.revision=${GIT_COMMIT_HASH}
+
+# Embed authors as an OCI image LABEL (for runtime access)
+LABEL org.opencontainers.image.authors="\
+CRC-SAS Staff <proyecto.crcsas@gmail.com>"
+
+# Embed title as an OCI image LABEL (for runtime access)
+LABEL org.opencontainers.image.title="\
+CRC-SSA Quality Controls"
+
+# Embed description as an OCI image LABEL (for runtime access)
+LABEL org.opencontainers.image.description="\
+This image contains the quality controls performed by the \
+CRC-SSA on the daily meteorological data it receives from \
+its member countries."
+
+# Embed url as an OCI image LABEL (for runtime access)
+LABEL org.opencontainers.image.url="\
+https://github.com/CRC-SAS/crcssa-qc"
+
+# Embed source as an OCI image LABEL (for runtime access)
+LABEL org.opencontainers.image.source="\
+https://github.com/CRC-SAS/crcssa-qc.git"
+
+# Embed vendor as an OCI image LABEL (for runtime access)
+LABEL org.opencontainers.image.vendor="\
+CRC-SAS (https://www.crc-sas.org/)"
 
 
 
@@ -336,78 +361,97 @@ RUN apt-get --quiet --assume-yes update && \
 
 # Renew ARGs
 ARG QCD_HOME
-ARG CONFIG_QC
-ARG CONFIG_AP
-
-# Create script to monitor logs
-RUN printf "#!/bin/bash \n\
-xtail /opt/logs \n\
-\n" > /opt/utils/logs-monitor
+ARG QCD_RUNTIME
 
 # Create CRON configuration file
-RUN printf "\n\
-SHELL=/bin/bash \n\
-BASH_ENV=/opt/utils/load-envvars \n\
-\n\
-\043## Estaciones convencionales y automaticas agregadas a nivel diario \n\
-\043 Control de calidad de datos diarios (Sabados a las 4am) \n\
-0 4 * * 6  \
-${QCD_HOME}/scripts/run_script.sh \
-${QCD_HOME}/scripts/R/ControlCalidadDatosDiarios/01_control_calidad_convencionales.R \
-${QCD_HOME}/log/ControlCalidad/convencionales.log \
-${QCD_HOME}/scripts/R/ControlCalidadDatosDiarios/configuracion_control_calidad_convencionales.yml \
-${QCD_HOME}/scripts/R/ControlCalidadDatosDiarios/parametros_control_calidad_convencionales.yml \n\
-\n" > ${QCD_HOME}/crontab.conf
+COPY --chmod=644 <<-EOF /opt/utils/main-crontab
+SHELL=/bin/bash
+BASH_ENV=/opt/utils/load-envvars
+# Declarar variables
+SCRIPT=${QCD_HOME}/01_control_calidad_convencionales.R
+LOG=${QCD_RUNTIME}/logs/control-calidad-convencionales.log
+CONFIG=${QCD_HOME}/configuracion_control_calidad_convencionales.yml
+PARAMS=${QCD_HOME}/parametros_control_calidad_convencionales.yml
+# Ejecutar control de calidad de datos diarios los sábados a las 4am
+0 4 * * 6  RScript \${SCRIPT} \${LOG} \${CONFIG} \${PARAMS}
+EOF
+
+# Create script to monitor logs
+COPY --chmod=644 <<-'EOF' /opt/utils/logs-monitor
+#!/usr/bin/env bash
+xtail ${QCD_RUNTIME}/logs
+EOF
+
+# Create config directory
+RUN mkdir -p ${QCD_RUNTIME}/conf
+# Create symlink to config files
+RUN ln -s \
+  ${QCD_RUNTIME}/conf/configuracion_control_calidad_convencionales.yml \
+  ${QCD_HOME}/configuracion_control_calidad_convencionales.yml
+RUN ln -s \
+  ${QCD_RUNTIME}/conf/configuracion_estadisticas_anomalias_predicciones_espaciales.yml \
+  ${QCD_HOME}/configuracion_estadisticas_anomalias_predicciones_espaciales.yml
 
 # Create startup/entrypoint script
 # This script will replace previously defined environment variables
-RUN printf "#!/bin/bash \n\
-set -e \n\
-\n\
-\043 Leer info en variables de entorno *_FILE (docker secrets) \n\
-\043 (https://docs.docker.com/compose/use-secrets/#advanced) \n\
-if [ \${DB_USER_FILE:-'unset'} != 'unset' ]; then \n\
-  FILE_VALUE=\$(cat \${DB_USER_FILE} | tr -d '[:space:]') \n\
-  sed -i \"/^ *user: '.{DB_USER}'/ s|'.*'|'\${FILE_VALUE}'|g\" ${QCD_HOME}/${CONFIG_QC} \n\
-  sed -i \"/^ *user: '.{DB_USER}'/ s|'.*'|'\${FILE_VALUE}'|g\" ${QCD_HOME}/${CONFIG_AP} \n\
-fi \n\
-if [ \${DB_PASS_FILE:-'unset'} != 'unset' ]; then \n\
-  FILE_VALUE=\$(cat \${DB_PASS_FILE} | tr -d '[:space:]') \n\
-  sed -i \"/^ *password: '.{DB_PASS}'/ s|'.*'|'\${FILE_VALUE}'|g\" ${QCD_HOME}/${CONFIG_QC} \n\
-  sed -i \"/^ *password: '.{DB_PASS}'/ s|'.*'|'\${FILE_VALUE}'|g\" ${QCD_HOME}/${CONFIG_AP} \n\
-fi \n\
-\n\
-\043 Sustituir variables de entorno \n\
-cat ${QCD_HOME}/${CONFIG_QC} | envsubst > /tmp/${CONFIG_QC} \n\
-cat /tmp/${CONFIG_QC} > ${QCD_HOME}/${CONFIG_QC} \n\
-cat ${QCD_HOME}/${CONFIG_AP} | envsubst > /tmp/${CONFIG_AP} \n\
-cat /tmp/${CONFIG_AP} > ${QCD_HOME}/${CONFIG_AP} \n\
-\n\
-\043 Escuchar logs (redirigir salida a stdout) \n\
-nohup /opt/utils/logs-monitor > /proc/1/fd/1 2>&1 & \n\
-\n\
-exec \"\$@\" \n\
-\n" > /opt/utils/entrypoint
+COPY --chmod=755 <<-'EOF' /opt/utils/entrypoint
+#!/usr/bin/env bash
+set -o errexit -o nounset -o pipefail
+# Copiar templates al directorio temporal
+cp ${QCD_HOME}/*.yml.tmpl ${QCD_RUNTIME}/conf/
+# Declarar variables temporales
+CONFIG_QC='configuracion_control_calidad_convencionales.yml'
+CONFIG_AP='configuracion_estadisticas_anomalias_predicciones_espaciales.yml'
+# Leer info en variables de entorno *_FILE (docker secrets)
+# (https://docs.docker.com/compose/use-secrets/#advanced)
+if [ ${DB_USER_FILE:-'unset'} != 'unset' ]; then
+  FILE_VALUE=$(cat ${DB_USER_FILE} | tr -d '[:space:]')
+  sed -i "/^ *user: '.{DB_USER}'/ s|'.*'|'${FILE_VALUE}'|g" \
+    ${QCD_RUNTIME}/conf/${CONFIG_QC}.tmpl
+  sed -i "/^ *user: '.{DB_USER}'/ s|'.*'|'${FILE_VALUE}'|g" \
+    ${QCD_RUNTIME}/conf/${CONFIG_AP}.tmpl
+fi
+if [ ${DB_PASS_FILE:-'unset'} != 'unset' ]; then
+  FILE_VALUE=$(cat ${DB_PASS_FILE} | tr -d '[:space:]')
+  sed -i "/^ *password: '.{DB_PASS}'/ s|'.*'|'${FILE_VALUE}'|g" \
+    ${QCD_RUNTIME}/conf/${CONFIG_QC}.tmpl
+  sed -i "/^ *password: '.{DB_PASS}'/ s|'.*'|'${FILE_VALUE}'|g" \
+    ${QCD_RUNTIME}/conf/${CONFIG_AP}.tmpl
+fi
+# Sustituir variables de entorno
+cat ${QCD_RUNTIME}/conf/${CONFIG_QC}.tmpl | \
+  envsubst > ${QCD_RUNTIME}/conf/${CONFIG_QC}
+cat ${QCD_RUNTIME}/conf/${CONFIG_AP}.tmpl | \
+  envsubst > ${QCD_RUNTIME}/conf/${CONFIG_AP}
+# Escuchar logs (redirigir salida a stdout)
+nohup /opt/utils/logs-monitor > /proc/1/fd/1 2>&1 &
+exec "$@"
+EOF
 
 # Create script to check the container's health
-RUN printf "#!/bin/bash \n\
-readonly TRGT='ControlCalidadDatosDiarios' \n\
-if [ \$(find ${QCD_HOME}/run -type f -name '*.pid' 2>/dev/null | wc -l) != 0 ] || \n\
-   [ \$(echo 'KEYS *' | redis-cli -h \${REDIS_HOST} 2>/dev/null | grep \${TRGT} | wc -l) != 0 ] && \n\
-   [ \$(ps -ef | grep -E 'Rscript|R' | grep -v 'grep' | wc -l) == 0 ] \n\
-then \n\
-  exit 1 \n\
-else \n\
-  exit 0 \n\
-fi \n\
-\n" > /opt/utils/check-healthy
+COPY --chmod=755 <<-'EOF' /opt/utils/check-healthy
+#!/usr/bin/env bash
+set -o errexit -o nounset -o pipefail
+readonly TRGT="ControlCalidadDatosDiarios"
+if [ $(find ${QCD_RUNTIME}/pids -type f -name "*.pid" 2>/dev/null \
+       | wc -l) != 0 ] || \
+   [ $(echo "KEYS *" | redis-cli -h ${REDIS_HOST} 2>/dev/null \
+       | grep -c ${TRGT}) != 0 ] && \
+   [ $(ps -ef | grep -v "grep" | grep -c "Rscript|R") == 0 ]
+then
+  exit 1
+else
+  exit 0
+fi
+EOF
 
 # Set minimal permissions to the new scripts and files
 RUN chmod u=rx,g=rx,o=rx /opt/utils/logs-monitor && \
-    chmod u=rw,g=r,o=r ${QCD_HOME}/crontab.conf
+    chmod u=rw,g=r,o=r /opt/utils/main-crontab
 
 # Set read-only environment variables
 ENV QCD_HOME=${QCD_HOME}
+ENV QCD_RUNTIME=${QCD_RUNTIME}
 
 # Set user-definable environment variables
 ENV MAX_PROCESOS=8
@@ -421,18 +465,12 @@ ENV DB_USER_FILE=
 ENV DB_PASS_FILE=
 ENV DB_NAME=
 
+# Set test-specific environment variables
+ENV QCD_CFP=${QCD_HOME}
+
 # Declare optional environment variables
 ENV REDIS_HOST=localhost
-
-# Add some useful labels
-LABEL org.opencontainers.image.authors="danielbonhaure@gmail.com"
-LABEL org.opencontainers.image.url="https://github.com/CRC-SAS/crcssa-qc"
-LABEL org.opencontainers.image.source="https://github.com/CRC-SAS/crcssa-qc.git"
-LABEL org.opencontainers.image.vendor="CRC-SAS (https://www.crc-sas.org/)"
-LABEL org.opencontainers.image.title="CRC-SSA Quality Controls"
-LABEL org.opencontainers.image.description="This image contains the \
-quality controls performed by the CRC-SSA on the daily meteorological \
-data it receives from its member countries."
+ENV REDIS_PORT=6379
 
 
 
@@ -449,19 +487,19 @@ ARG DEBIAN_FRONTEND=noninteractive
 # Renew ARGs
 ARG QCD_HOME
 
-# Setup CRON for root user
-RUN (cat ${QCD_HOME}/crontab.conf) | crontab -
-
-# Create standard directories used for specific types of user-specific
-# data, as defined by the XDG Base Directory Specification. This is
-# mandatory to avoid permission issues when running the image with the
-# --user parameter. E.g.: "podman/docker run --user uid:gid".
-# OBS: don't forget to add --env HOME=/home when running the container.
-RUN mkdir -p /home/.local/share && \
-    mkdir -p /home/.cache && \
-    mkdir -p /home/.config
-# Set permissions accordingly. Without a+rwx, --user will fail.
+# Create standard directories used for some user-specific
+#   data, as defined by the XDG Base Directory Spec. This
+#   is mandatory to avoid permission issues when running
+#   the image with the --user param. E.g.: "podman/docker
+#   run --user uid:gid".
+# OBS: don't forget to add --env HOME=/home when running
+#   the container.
+RUN mkdir -p /home/.local/share /home/.cache /home/.config
+# Set permissions accordingly. Without a+rwx, --user fails
 RUN chmod -R a+rwx /home/.local /home/.cache /home/.config
+
+# Setup CRON for root user
+RUN crontab -u root /opt/utils/main-crontab
 
 # Add Tini (https://github.com/krallin/tini#using-tini)
 ENTRYPOINT [ "/usr/bin/tini", "-g", "--", "/opt/utils/entrypoint" ]
@@ -493,8 +531,8 @@ WORKDIR ${QCD_HOME}
 # CORRER TESTS
 # docker run \
 # --name crcsas-qcd \
-# --env QCD_CFP=/opt/crcssa-qc \
 # --workdir /opt/crcssa-qc \
+# --tmpfs /opt/runtime/conf:rw,noexec,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=1m \
 # --user 1000:1000 --env HOME=/home \
 # --rm crcsas-qcd:core \
 # R -e "testthat::test_dir('tests')"
@@ -509,6 +547,7 @@ WORKDIR ${QCD_HOME}
 # --env DB_NAME=<db.name> \
 # --env REDIS_HOST=crcsas-redis \
 # --link crcsas-database \
-# --restart unless-stopped \
+# --tmpfs /opt/runtime/conf:rw,noexec,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=1m \
 # --user 1000:1000 --env HOME=/home \
+# --restart unless-stopped \
 # --detach crcsas-qcd:core

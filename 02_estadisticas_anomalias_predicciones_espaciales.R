@@ -68,29 +68,18 @@ source(paste0(config$dir$lib, "Task.R"), echo = FALSE)
 # b. Carga de codigo para controles de calidad
 source(paste0(config$dir$base, "lib/", "funciones_prediccion.R"), echo = FALSE)
 
-# c. Chequear que no este corriendo el script de actualizacion.
-#    Si esta corriendo, la ejecucion debe cancelarse.
-dependencias <- c(
-  "ActualizadorDatosEstacionesConvencionales", 
-  "ActualizadorDatosEstacionesConvencionalesINMET", 
-  "ActualizadorDatosEstacionesConvencionalesINIA")
-if (fs::dir_exists(config$dir$actualizacion$run)) {
-  for (dep in dependencias) {
-    script.actualizacion <- Script$new(
-      run.dir = config$dir$actualizacion$run, name = dep)
-    script.actualizacion$assertNotRunning()
-    rm(script.actualizacion)
-  }
-} else {
-  stop("No se encontró la carpeta ", config$dir$actualizacion$run, ". No se pudo ",
-       "determinar si los scripts de actualización están corriendo o no!! Este script ",
-       "no puede ejecutarse si los scripts de actualización están corriendo!!.")
+# c. Chequear que no esten corriendo las dependencias.
+#    Si alguna esta corriendo, la ejecucion debe cancelarse.
+for (dep in config$script$dependencies) {
+  script.dependencia <- Script$new(
+    name = dep$name)
+  script.dependencia$assertNotRunning()
+  rm(script.dependencia)
 }
 
 # d. Iniciar script y obtener fecha de ejecucion
-script <- Script$new(run.dir = config$dir$run,
-                     name = "CalculadorEstadisticasAnomaliasPredicciones")
-script$assertNotRunning()
+script <- Script$new(
+  name = config$script$name)
 script$start()
 # ------------------------------------------------------------------------------
 
@@ -98,34 +87,42 @@ script$start()
 # --- PASO 4. Conectar a base de datos e instanciar facades ----
 # -----------------------------------------------------------------------------#
 
-# a. Conectar a la base de datos e indicar que el huso horario a utilizar es UTC
-con <- DBI::dbConnect(drv = RPostgres::Postgres(),
-                      dbname = config$db$name,
-                      user = config$db$user,
-                      password = config$db$pass,
-                      host = config$db$host,
-                      port = config$db$port)
-DBI::dbExecute(con, "SET TIME ZONE 'UTC'") # Definir zona horaria como UTC
+# a. Conectar a base de datos e indicar timezone para la sesion
+con <- DBI::dbConnect(
+  drv = RPostgres::Postgres(),
+  dbname = config$db$name,
+  user = config$db$user,
+  password = config$db$pass,
+  host = config$db$host,
+  port = config$db$port)
+DBI::dbExecute(con, "SET TIME ZONE 'UTC'")
 
 # b. Crear facades para manipular entidades
 estacion.facade    <- EstacionFacade$new(con)
 estadistico.facade <- EstadisticoFacade$new(con)
+
+# c. Buscar estaciones
+script$info("Buscando estaciones para controlar la calidad de sus datos")
+estaciones <- estacion.facade$buscar() %>% 
+  dplyr::filter(pais_id != "AQ")
+
+# d. Buscar IDs de estaciones con estadísticas
+script$info("Buscando IDs de estaciones con estadísticas")
+ids.con.estadisticas <- 
+  estadistico.facade$buscarEstadisticasDiferenciasPrediccionEspacial() %>%
+  dplyr::distinct(omm_id)
+if (nrow(ids.con.estadisticas) > 0) {
+  estaciones %<>% dplyr::filter(! omm_id %in% ids.con.estadisticas$omm_id)
+}
+
+# e. Cerrar conexion a base de datos
+DBI::dbDisconnect(con)
 
 # ------------------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------#
 # --- PASO 5. Procesar estadisticas de anomalias por estacion ----
 # -----------------------------------------------------------------------------#
-
-# Buscar estaciones a las cuales se les aplicara el control de calidad
-script$info("Buscando estaciones convencionales para calcular estadisticas")
-estaciones <- estacion.facade$buscar(tipo = "C") %>% 
-  dplyr::filter(pais_id != "AQ")
-ids.con.estadisticas <- estadistico.facade$buscarEstadisticasDiferenciasPrediccionEspacial() %>%
-  dplyr::distinct(omm_id)
-if (nrow(ids.con.estadisticas) > 0) {
-  estaciones %<>% dplyr::filter(! omm_id %in% ids.con.estadisticas$omm_id)
-}
 
 # Crear tarea distribuida y ejecutarla
 task.estadisticas <- Task$new(parent.script = script, 
@@ -174,15 +171,14 @@ if (length(task.estadisticas.errors) > 0) {
 } else {
   script$info("No han ocurrido errores durante el cálculo de estadísticas de anomalías!")
 }
+
 # ------------------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------#
-# --- PASO 6. Finalizar script cerrando conexion a base de datos ----
+# --- PASO 6. Finalizar script (borrar PID del proceso) ----
 # -----------------------------------------------------------------------------#
 
-# a. Cerrar conexion a base de datos
-DBI::dbDisconnect(con)
-
-# b. Finalizar script
+# Borrar PID
 script$stop()
+
 # ------------------------------------------------------------------------------

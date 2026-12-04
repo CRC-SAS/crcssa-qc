@@ -1,29 +1,37 @@
 # ------------------------------------------------------------------------------
+# Nombre del proceso y dependencias que no pueden estar corriendo.
+# ------------------------------------------------------------------------------
+script:
+  name: CalculadorEstadisticasAnomaliasPredicciones
+  dependencies:
+  - name: ActualizadorDatosEstaciones
+  - name: ControlCalidadDatosDiarios
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
 # Directorios de trabajo
 # ------------------------------------------------------------------------------
 dir:  
-  base: ${base}/scripts/R/ControlCalidadDatosDiarios/
-  run: ${base}/scripts/R/ControlCalidadDatosDiarios/run/
-  actualizacion:
-    run: ${base}/scripts/R/ActualizacionDatos/run/
-  lib: ${base}/lib/R/
+  base: ${QCD_HOME}/
+  lib: ${QCD_HOME}/lib/R/
 # ------------------------------------------------------------------------------
 
 # ------------------------------------------------------------------------------
 # Acceso a base de datos
 # ------------------------------------------------------------------------------
 db:
-  name: ${db.name}     # Nombre de la base de datos con registros meteorologicos
-  user: ${db.user}     # Nombre del usuario  para ingresar a la base de datos
-  pass: ${db.password} # Password del usuario  para entrar a la base de datos
-  host: ${db.host}     # Nombre del host donde esta la base de datos
-  port: ${db.port}     # Puerto en el que escucha la base de datos
+  name: ${DB_NAME}    # Nombre de la base de datos con registros meteorologicos
+  user: ${DB_USER}    # Nombre del usuario  para ingresar a la base de datos
+  pass: ${DB_PASS}    # Password del usuario  para entrar a la base de datos
+  host: ${DB_HOST}    # Nombre del host donde esta la base de datos
+  port: ${DB_PORT}    # Puerto en el que escucha la base de datos
+  pool: !!bool False  # Indica si se debe usar un pool de conexiones o no
 # ------------------------------------------------------------------------------
 
 # ------------------------------------------------------------------------------
 # Cantidad maxima de procesos paralelos
 # ------------------------------------------------------------------------------
-max.procesos: ${max_procesos}
+max.procesos: ${MAX_PROCESOS}
 # ------------------------------------------------------------------------------
 
 # ------------------------------------------------------------------------------

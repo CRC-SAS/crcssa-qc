@@ -182,6 +182,14 @@ ControlCalidadDatosEstacionConvencional <- function(input.value, script, config,
 
     # Si no hay registros pendientes, reportar error y detener ejecución
     if (nrow(registros.pendientes) == 0) {
+      # En este punto, siempre se debe poder recuperar
+      # registros pendientes de la base de datos. 
+      script$error(
+        mensaje = glue::glue("No se pudieron recuperar los registros pendientes",
+                             " para la {estacion$nombre} ({estacion$omm_id}),",
+                             " desde {min(fechas.procesables.iter)}",
+                             " hasta {max(fechas.procesables.iter)}."),
+        abort.execution = TRUE)
       # Liberar memoria
       rm(estacion)
       rm(fecha.primer.pendiente, fecha.ultimo.pendiente, fechas.procesables)
@@ -189,12 +197,6 @@ ControlCalidadDatosEstacionConvencional <- function(input.value, script, config,
       rm(n.iter, limite.inferior, limite.superior, fechas.procesables.iter)
       rm(registros.pendientes)
       base::gc()
-      # En este punto, siempre se debe poder recuperar
-      # registros pendientes de la base de datos. 
-      script$error(
-        mensaje = glue::glue("No se pudieron recuprar los registros pendientes",
-                             " para la {estacion$nombre} ({estacion$omm_id})."), 
-        abort.execution = TRUE)
     }
   
       

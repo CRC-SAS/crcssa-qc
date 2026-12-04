@@ -6,31 +6,46 @@ require(yaml)
 
 Script <- R6Class("Script",
 	private = list(
-		run.dir    = NULL,
-		name       = NULL,
-		start.time = NULL
+		name        = NULL,
+		runtime.dir = NULL,
+		start.time  = NULL
 	),
 	public = list(
-		initialize = function(run.dir = NULL, name = NULL, log.level = INFO,
-		                      create.appender = FALSE) {
-		  
-		  if (is.null(run.dir)) {
-		    stop("Carpeta de ejecución indefinida");
-		  } else if (! dir.exists(run.dir)) {
-		    stop("Carpeta de ejecución inexistente");
+		initialize = function(
+		  name = NULL,
+		  log.level = INFO,
+		  create.appender = FALSE
+		) {
+
+		  # Leer runtime desde QCD_RUNTIME
+		  runtime <- Sys.getenv(
+		    x = "QCD_RUNTIME", unset = "")
+		  if (! nzchar(runtime))
+		    stop("QCD_RUNTIME debe estar definida")
+		  runtime.dir <- file.path(runtime)
+
+		  # Se extrae la "/" al final de runtime.dir
+		  if (endsWith(runtime.dir, "/")) {
+		    runtime.dir <- stringr::str_sub(runtime.dir, 1, -2)
 		  }
-		  
+
+		  # Se crea la carpeta de ejecución si no existe
+		  if (! dir.exists(runtime.dir)) {
+		    dir.create(runtime.dir, recursive = TRUE)
+		  }
+
+		  # Se verifica que la carpeta de ejecución exista
+		  if (! dir.exists(runtime.dir)) {
+		    stop("Carpeta de ejecución inexistente")
+		  }
+
+		  # Se verifica que name esté definido
 		  if (is.null(name) || (length(name) == 0)) {
 		    stop("Debe indicar un nombre para el script")
 		  }
 		  
-		  # Se extrae la "/" al final de run.dir
-		  if (stringr::str_sub(run.dir, -1) == "/") {
-		    run.dir = stringr::str_sub(run.dir, 1, -2)
-		  }
-		  
-		  private$run.dir <- run.dir
-		  private$name    <- name
+		  private$name        <- name
+		  private$runtime.dir <- runtime.dir
 		  
 		  # Se toma el log level de la variable de entorno LOG_LEVEL
 		  if ( Sys.getenv(x = "LOG_LEVEL", unset = "") != "" ) {
@@ -50,8 +65,10 @@ Script <- R6Class("Script",
 		  # Se inicializa el logger
 		  appender <- NULL
 		  if (create.appender) {
-		    appender <- futile.logger::appender.tee(
-		      paste0(private$run.dir, "/", private$name, ".log"))
+		    log.file <- file.path(
+		        self$getLogDir(), paste0(private$name, ".log"))
+		    cat("", file = log.file)  # truncar pre-existentes
+		    appender <- futile.logger::appender.tee(log.file)
 		  }
 		  layout <- futile.logger::layout.format('[~l] [~t] ~m')
 		  futile.logger::flog.logger(name = private$name, threshold = log.level,
@@ -64,13 +81,6 @@ Script <- R6Class("Script",
 		    name = private$name)
 		},
 		
-		getRunDir = function() {
-		  return (private$run.dir)
-		},
-		setRunDir = function(run.dir) {
-		  private$run.dir <- run.dir
-		},
-		
 		getName = function() {
 		  return (private$name)
 		},
@@ -78,8 +88,22 @@ Script <- R6Class("Script",
 		  private$name <- name
 		},
 		
+		getRuntimeDir = function() {
+		  return (private$runtime.dir)
+		},
+		setRuntimeDir = function(runtime.dir) {
+		  private$runtime.dir <- runtime.dir
+		},
+		
+		getPidDir = function() {
+		  pids.dir <- file.path(private$runtime.dir, "pids")
+		  dir.create(pids.dir, recursive = TRUE, showWarnings = FALSE)
+		  return(pids.dir)
+		},
+
 		getPidFile = function() {
-		  return (paste0(private$run.dir, "/", private$name, ".pid"))
+		  pid.dir <- self$getPidDir()
+		  return(file.path(pid.dir, paste0(private$name, ".pid")))
 		},
 		
 		getPid = function() {
@@ -113,9 +137,9 @@ Script <- R6Class("Script",
 		  }
 		},
 		
-		start = function() {
+		start = function(stop.on.existing.pid = TRUE) {
 		  pid <- self$getPid()
-		  if (is.null(pid)) {
+		  if (is.null(pid) || ! stop.on.existing.pid) {
 		    pid <- Sys.getpid()
 		    if (redux::redis_available()) {
 		      r <- redux::hiredis()
@@ -157,8 +181,15 @@ Script <- R6Class("Script",
 		  return (private$start.time)
 		},
 		
+		getRunDir = function() {
+		  runs.dir <- file.path(private$runtime.dir, "runs")
+		  dir.create(runs.dir, recursive = TRUE, showWarnings = FALSE)
+		  return(runs.dir)
+		},
+		
 		getRunConfigFile = function() {
-		  return (paste0(private$run.dir, "/", private$name, ".run"))
+		  runs.dir <- self$getRunDir()
+		  return(file.path(runs.dir, paste0(private$name, ".run")))
 		},
 		
 		getRunConfig = function() {
@@ -175,6 +206,12 @@ Script <- R6Class("Script",
 		  run.config.yaml <- yaml::as.yaml(run.config)
 		  return (base::write(x = run.config.yaml, file = config.file,
 		                      ncolumns = 1, append = FALSE))
+		},
+		
+		getLogDir = function() {
+		  logs.dir <- file.path(private$runtime.dir, "logs")
+		  dir.create(logs.dir, recursive = TRUE, showWarnings = FALSE)
+		  return(logs.dir)
 		},
 		
 		getLogLevel = function() {

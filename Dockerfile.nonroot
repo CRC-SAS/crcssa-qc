@@ -23,9 +23,6 @@ ARG BASE_IMAGE="debian:stable-slim"
 # Folders whose owner needs to be changed
 ARG USR_DIRS="/tmp /tmp"
 
-# Set crontab config filename
-ARG CRONTAB="crontab.conf"
-
 # Set user name and id
 ARG USR_NAME="nonroot"
 ARG USER_UID="1000"
@@ -48,8 +45,13 @@ ARG USER_PWD=$USR_NAME
 FROM ${BASE_IMAGE}
 
 # Renew ARGs
+ARG BASE_IMAGE
+
+# Set the OCI base image name label
+LABEL org.opencontainers.image.base.name=${BASE_IMAGE}
+
+# Renew ARGs
 ARG USR_DIRS
-ARG CRONTAB
 
 # Renew ARGs
 ARG USR_NAME
@@ -87,24 +89,33 @@ RUN useradd --uid ${USER_UID} --gid ${USER_GID} --create-home \
 RUN echo "${USR_NAME}:${USER_PWD}" | chpasswd
 
 # Change the owner of the USR_DIRS folder
-RUN chown -R ${USR_NAME}:${GRP_NAME} ${USR_DIRS}
+RUN chown --recursive ${USR_NAME}:${GRP_NAME} ${USR_DIRS}
 
 # Set permissions of files and folders in the USR_DIRS directory/ies
-RUN find ${USR_DIRS} -type f -exec chmod -R u=rw,g=r,o=r -- {} + && \
-    find ${USR_DIRS} -type d -exec chmod -R u=rwx,g=rx,o=rx -- {} +
+RUN find ${USR_DIRS} -type f -exec chmod u=rw,g=r,o=r -- {} + && \
+    find ${USR_DIRS} -type d -exec chmod u=rwx,g=rx,o=rx -- {} +
 
 # Setup cron (if necessary)
-RUN count=$(find ${USR_DIRS} -type f -name ${CRONTAB} | wc -l) && [ ${count} = 1 ] \
-    && (cat $(find ${USR_DIRS} -type f -name ${CRONTAB})) | crontab -u ${USR_NAME} - \
-    || :  # para entender porque :, ver https://stackoverflow.com/a/49348392/5076110
-
-# Remove job for root user (if necessary)
-RUN count=$(find ${USR_DIRS} -type f -name ${CRONTAB} | wc -l) && [ ${count} = 1 ] \
+# 1. Check if root has a cron configured
+# 2. Setup cron for non-root user
+# 3. Remove job for root user
+# 4. If any of the previous commands fail, continue the normal flow
+# OBS: to understand why || : is used at the end, see
+#   https://stackoverflow.com/a/49348392/5076110
+RUN command -v crontab >/dev/null 2>&1 \
+    && crontab -u root -l >/dev/null 2>&1 \
+    && crontab -u root -l | crontab -u ${USR_NAME} - \
     && crontab -u root -r \
-    || :  # para entender porque :, ver https://stackoverflow.com/a/49348392/5076110
+    || :
 
+# Add non-root user to sudoers and to adm group
 # The adm group was added to allow non-root user to see logs
-RUN usermod -aG adm ${USR_NAME}
+RUN usermod -aG sudo ${USR_NAME} && \
+    usermod -aG adm ${USR_NAME}
+
+# To allow sudo without password
+RUN echo "$USR_NAME ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/${USR_NAME} && \
+    chmod 0440 /etc/sudoers.d/${USR_NAME}
 
 # Access non-root user directory
 WORKDIR /home/${USR_NAME}
@@ -121,10 +132,10 @@ USER ${USR_NAME}
 
 # CONSTRUIR IMAGEN (NON-ROOT)
 # docker build \
-# --tag crcsas-qcd:nonroot \
-# --build-arg BASE_IMAGE="debian:stable-slim" \
-# --build-arg USR_DIRS="/tmp /tmp" \
-# --build-arg USER_UID=$(stat -c "%u" .) \
-# --build-arg USER_GID=$(stat -c "%g" .) \
-# --file Dockerfile.nonroot .
+#   --tag crcsas-qcd:nonroot \
+#   --build-arg BASE_IMAGE="debian:stable-slim" \
+#   --build-arg USR_DIRS="/tmp /tmp" \
+#   --build-arg USER_UID=$(stat -c "%u" .) \
+#   --build-arg USER_GID=$(stat -c "%g" .) \
+#   --file Dockerfile.nonroot .
 

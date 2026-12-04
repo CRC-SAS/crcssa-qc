@@ -24,11 +24,11 @@ RegistroDiarioFacade <- R6Class("RegistroDiarioFacade",
 		  # b. Filtrar por fecha desde y hasta de ser necesario
 		  if (! is.null(fecha.desde)) {
 		    registros.ancho <- registros.ancho %>%
-		  	dplyr::filter(fecha >= fecha.desde)
+		      dplyr::filter(fecha >= fecha.desde)
 		  }
 		  if (! is.null(fecha.hasta)) {
 		    registros.ancho <- registros.ancho %>%
-		  	dplyr::filter(fecha <= fecha.hasta)
+		      dplyr::filter(fecha <= fecha.hasta)
 		  }
 		  registros.ancho <- dplyr::collect(registros.ancho)
 		  
@@ -303,7 +303,7 @@ RegistroDiarioFacade <- R6Class("RegistroDiarioFacade",
 		        "  );")) %>% as.logical()
 		    if (hay_pendientes_no_continuos) {
 		      error_message = paste0(
-		        "Se detectaron registros pandientes no consecutivos",
+		        "Se detectaron registros pendientes no consecutivos",
 		        " para la estacion ", omm_id)
 		      stop(error_message, call. = FALSE)
 		    }
@@ -527,7 +527,7 @@ RegistroDiarioFacade <- R6Class("RegistroDiarioFacade",
 		        "  );")) %>% as.logical()
 		    if (hay_pendientes_no_continuos) {
 		      error_message = paste0(
-		        "Se detectaron registros pandientes no consecutivos",
+		        "Se detectaron registros pendientes no consecutivos",
 		        " para la estacion ", omm_id)
 		      stop(error_message, call. = FALSE)
 		    }
