@@ -149,9 +149,9 @@ TestConsistenciaEspacial01 <- function(estacion, registros.pendientes, registros
       # --- La funcion se corre para ventanas temporales de ancho definido arriba.
       
       t <- proc.time()
-      resultados.espaciales <- datos.var.analizada %>%
-        dplyr::mutate( re_es = 
-                         zoo::rollapply(data = ., 
+      # rollapply devuelve una matriz (character: la fecha del data.frame
+      # fuerza as.matrix). Las columnas conservan el nombre.
+      matriz.espacial <- zoo::rollapply(data = datos.var.analizada,
                                         by.column = FALSE,
                                         width = params.reg.espacial$ancho.ventana,
                                         FUN = RealizarRegresionesEspaciales,
@@ -160,21 +160,21 @@ TestConsistenciaEspacial01 <- function(estacion, registros.pendientes, registros
                                         reg.esp.min.corr = params.reg.espacial$min.corr,
                                         by = 1,
                                         align = "center",
-                                        fill = NA) %>%
-                         # se transforma la salida (de tipo matrix) a una lista iterable por purrr::map
-                         # porque purrr, por el momento, no soporta matrices, ver: 
-                         # https://github.com/tidyverse/purrr/issues/341#issuecomment-362950447
-                         { if ( length(dim(.)) == 2 )
-                           # Esto falla si zoo::rollapply no retorna una matriz.
-                           purrr::array_tree(2) %>% purrr::transpose() %>% 
-                           # se selecciona x.prima y s.prima (por pos), y se hace un cast a double
-                           purrr::map(~ .x[3:4]) %>% purrr::map(~ purrr::modify(.x, as.double)) %>%
-                           # se agrega nombres a la lista
-                           purrr::map(~ purrr::set_names(.x, c("x.prima", "s.prima")))
-                         else
-                           list(list(x.prima = NA, s.prima = NA))
-                         }
-        ) %>% tidyr::unnest_wider(re_es)  # se tranforma la list en re_es en columnas
+                                        fill = NA)
+      if (length(dim(matriz.espacial)) == 2 &&
+          all(c("x.prima", "s.prima") %in% colnames(matriz.espacial))) {
+        estimaciones <- tibble::tibble(
+          x.prima = as.numeric(matriz.espacial[, "x.prima"]),
+          s.prima = as.numeric(matriz.espacial[, "s.prima"])
+        )
+      } else {
+        estimaciones <- tibble::tibble(
+          x.prima = rep(NA_real_, nrow(datos.var.analizada)),
+          s.prima = rep(NA_real_, nrow(datos.var.analizada))
+        )
+      }
+      # Una fila por día, en el mismo orden que datos.var.analizada.
+      resultados.espaciales <- dplyr::bind_cols(datos.var.analizada, estimaciones)
       t2 <- proc.time() - t
       
       
