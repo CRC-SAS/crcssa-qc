@@ -399,26 +399,23 @@ CONFIG_AP='configuracion_estadisticas_anomalias_predicciones_espaciales.yml'
 # Leer info en variables de entorno *_FILE (docker secrets)
 # (https://docs.docker.com/compose/use-secrets/#advanced)
 if [ ${DB_USER_FILE:-'unset'} != 'unset' ]; then
-  FILE_VALUE=$(cat ${DB_USER_FILE} | tr -d '[:space:]')
-  sed -i "/^ *user: '.{DB_USER}'/ s|'.*'|'${FILE_VALUE}'|g" \
-    ${QCD_RUNTIME}/conf/${CONFIG_QC}.tmpl
-  sed -i "/^ *user: '.{DB_USER}'/ s|'.*'|'${FILE_VALUE}'|g" \
-    ${QCD_RUNTIME}/conf/${CONFIG_AP}.tmpl
+  DB_USER=$(cat ${DB_USER_FILE} | tr -d '[:space:]')
 fi
 if [ ${DB_PASS_FILE:-'unset'} != 'unset' ]; then
-  FILE_VALUE=$(cat ${DB_PASS_FILE} | tr -d '[:space:]')
-  sed -i "/^ *password: '.{DB_PASS}'/ s|'.*'|'${FILE_VALUE}'|g" \
-    ${QCD_RUNTIME}/conf/${CONFIG_QC}.tmpl
-  sed -i "/^ *password: '.{DB_PASS}'/ s|'.*'|'${FILE_VALUE}'|g" \
-    ${QCD_RUNTIME}/conf/${CONFIG_AP}.tmpl
+  DB_PASS=$(cat ${DB_PASS_FILE} | tr -d '[:space:]')
 fi
+# Exportar variables de entorno
+export DB_USER DB_PASS
 # Sustituir variables de entorno
 cat ${QCD_RUNTIME}/conf/${CONFIG_QC}.tmpl | \
   envsubst > ${QCD_RUNTIME}/conf/${CONFIG_QC}
 cat ${QCD_RUNTIME}/conf/${CONFIG_AP}.tmpl | \
   envsubst > ${QCD_RUNTIME}/conf/${CONFIG_AP}
+# Limpiar variables de entorno
+unset DB_USER DB_PASS
 # Escuchar logs (redirigir salida a stdout)
 nohup /opt/utils/logs-monitor > /proc/1/fd/1 2>&1 &
+# Ejecutar comando
 exec "$@"
 EOF
 
@@ -539,8 +536,7 @@ WORKDIR ${QCD_HOME}
 # --env DB_USER=<db.user> \
 # --env DB_PASS=<db.pass> \
 # --env DB_NAME=<db.name> \
-# --env REDIS_HOST=crcsas-redis \
-# --link crcsas-database \
+# --network <db.network> \
 # --tmpfs /opt/runtime/conf:rw,noexec,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=1m \
 # --user 1000:1000 --env HOME=/home \
 # --restart unless-stopped \

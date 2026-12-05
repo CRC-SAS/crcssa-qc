@@ -165,3 +165,6 @@ _site/
 *.yml
 !.github/workflows/*.yml
 !parametros_control_calidad_convencionales.yml
+
+# Tag commands
+tag-commands.sh

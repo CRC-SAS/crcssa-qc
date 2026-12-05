@@ -20,11 +20,12 @@ dir:
 # Acceso a base de datos
 # ------------------------------------------------------------------------------
 db:
-  name: ${DB_NAME}    # Nombre de la base de datos con registros meteorologicos
-  user: ${DB_USER}    # Nombre del usuario  para ingresar a la base de datos
-  pass: ${DB_PASS}    # Password del usuario  para entrar a la base de datos
   host: ${DB_HOST}    # Nombre del host donde esta la base de datos
   port: ${DB_PORT}    # Puerto en el que escucha la base de datos
+  name: ${DB_NAME}    # Nombre de la base de datos con registros meteorologicos
+  user: ${DB_USER}    # Nombre del usuario para ingresar a la base de datos
+  pass: |-            # Password del usuario para entrar a la base de datos
+    ${DB_PASS}
   pool: !!bool False  # Indica si se debe usar un pool de conexiones o no
 # ------------------------------------------------------------------------------
 
