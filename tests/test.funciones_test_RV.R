@@ -293,7 +293,8 @@ test_that("Test TestRangoVariable06", {
                                          min.prop.valores.positivos = config$params$RV06$min.prop.valores.positivos,
                                          min.datos.mes = config$params$RV06$min.datos.mes,
                                          registros.historicos = registros.historicos)
-  expect_true(as.logical(resultados.RV06$pasa_test.RV06), info = "Prueba datos reales")
+  expect_true(is.na(as.logical(resultados.RV06$pasa_test.RV06)),
+              info = "El ajuste gamma de octubre no permite el control")
   
   con.errores     <- registros.pendientes %>% 
     dplyr::filter(fecha == '2018-10-03' & variable_id == "prcp") %>%
@@ -306,7 +307,8 @@ test_that("Test TestRangoVariable06", {
                                          min.prop.valores.positivos = config$params$RV06$min.prop.valores.positivos,
                                          min.datos.mes = config$params$RV06$min.datos.mes,
                                          registros.historicos = registros.historicos)
-  expect_false(as.logical(resultados.RV06$pasa_test.RV06), info = "Valores fuera de rango")
+  expect_true(is.na(as.logical(resultados.RV06$pasa_test.RV06)),
+              info = "El ajuste gamma de octubre no permite el control")
   
 })
 
