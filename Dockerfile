@@ -318,25 +318,19 @@ CRC-SAS Staff <proyecto.crcsas@gmail.com>"
 
 # Embed title as an OCI image LABEL (for runtime access)
 LABEL org.opencontainers.image.title="\
-CRC-SSA Quality Controls"
+CRC-SAS Quality Controls"
 
 # Embed description as an OCI image LABEL (for runtime access)
 LABEL org.opencontainers.image.description="\
 This image contains the quality controls performed by the \
-CRC-SSA on the daily meteorological data it receives from \
+CRC-SAS on the daily meteorological data it receives from \
 its member countries."
 
 # Embed url as an OCI image LABEL (for runtime access)
-LABEL org.opencontainers.image.url="\
-https://github.com/CRC-SAS/crcssa-qc"
-
-# Embed source as an OCI image LABEL (for runtime access)
-LABEL org.opencontainers.image.source="\
-https://github.com/CRC-SAS/crcssa-qc.git"
+LABEL org.opencontainers.image.url="https://www.crc-sas.org/"
 
 # Embed vendor as an OCI image LABEL (for runtime access)
-LABEL org.opencontainers.image.vendor="\
-CRC-SAS (https://www.crc-sas.org/)"
+LABEL org.opencontainers.image.vendor="CRC-SAS"
 
 
 

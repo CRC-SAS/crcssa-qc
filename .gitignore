@@ -163,4 +163,5 @@ _site/
 
 # Exclude all yaml files, except QC parameters
 *.yml
+!.github/workflows/*.yml
 !parametros_control_calidad_convencionales.yml

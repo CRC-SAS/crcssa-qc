@@ -1,0 +1,138 @@
+# ============================================================
+# GitHub Actions Workflow
+# Build and Push Container Image to GHCR
+# ============================================================
+
+name: Build and Push Container Images
+
+# ------------------------------------------------------------
+# Trigger Conditions
+# ------------------------------------------------------------
+# This workflow runs when:
+#   • A Git tag that matches the pattern 'v[0-9]*' is pushed
+#     → version tags also trigger a GitLab pipeline
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+# ------------------------------------------------------------
+# Required Permissions
+# ------------------------------------------------------------
+# contents: read  → required for repository checkout
+# packages: write → required to push Container images to GHCR
+permissions:
+  contents: read
+  packages: write
+  actions: write
+
+# ------------------------------------------------------------
+# Concurrency
+# ------------------------------------------------------------
+# Prevents multiple builds from running concurrently.
+# This ensures that builds are executed sequentially,
+# preventing race conditions and resource conflicts.
+concurrency:
+  group: build-image-${{ github.ref }}
+  cancel-in-progress: true
+
+# ------------------------------------------------------------
+# Jobs
+# ------------------------------------------------------------
+# Build and push Container image
+jobs:
+  build:
+    name: Build and push Container image
+    runs-on: ubuntu-latest  # GitHub-hosted Linux runner
+
+    steps:
+
+      # --------------------------------------------------------
+      # 1️⃣ Checkout repository source code
+      # --------------------------------------------------------
+      # Downloads your repository files into the runner.
+      # Without this, Docker cannot access your Dockerfile.
+      #
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # --------------------------------------------------------
+      # 2️⃣ Set up Docker Buildx
+      # --------------------------------------------------------
+      # Enables modern Docker build engine (BuildKit).
+      # Required for:
+      #   • Advanced caching
+      #   • Better performance
+      #   • Future multi-platform support
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # --------------------------------------------------------
+      # 3️⃣ Set up the repository and the creation timestamp
+      # --------------------------------------------------------
+      # build-push-action does not run a shell, so both values
+      # are captured here and passed below.
+      #
+      # repository: github repository. GITHUB_REPOSITORY keeps
+      #   the owner case (CRC-SAS); GHCR requires lowercase.
+      # created: UTC timestamp for the OCI created label.
+      #
+      - name: Repository and creation time
+        id: image
+        run: |
+          echo "repository=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      # --------------------------------------------------------
+      # 4️⃣ Login to GitHub Container Registry (GHCR)
+      # --------------------------------------------------------
+      # Authenticates to ghcr.io using the automatically
+      # generated GITHUB_TOKEN.
+      #
+      # No manual secret configuration required.
+      # Permissions come from the "permissions" section above.
+      #
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # --------------------------------------------------------
+      # 5️⃣ Build and Push Docker Image
+      # --------------------------------------------------------
+      # Image naming pattern:
+      #   ghcr.io/<owner>/<repository>:<tag>
+      #
+      # Example outputs:
+      #   ghcr.io/crc-sas/crcssa-qc:v1.2.0
+      #
+      # Caching:
+      # Uses GitHub-native cache backend (type=gha)
+      # This speeds up rebuilds without manual cache handling.
+      #
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          target: crcsas-root
+          push: true
+
+          build-args: |
+            GIT_COMMIT_HASH=${{ github.sha }}
+
+          labels: |
+            org.opencontainers.image.created=${{ steps.image.outputs.created }}
+            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}#readme
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+
+          tags: |
+            ghcr.io/${{ steps.image.outputs.repository }}:latest
+            ghcr.io/${{ steps.image.outputs.repository }}:${{ github.ref_name }}
+
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
